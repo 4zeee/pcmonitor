@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+dist/
+*.user
+.vs/
+*.log
+
+# local working notes
+WORKPLAN-*.md

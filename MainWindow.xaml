@@ -1,0 +1,550 @@
+﻿<Window x:Class="PCMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:PCMonitor"
+        Title="PC Monitor" Width="1200" Height="780" MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Fg}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
+
+    <Grid>
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="SideCol" Width="200"/>
+        <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Sidebar -->
+    <Border x:Name="SideBar" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource SidebarBorder}" BorderThickness="0,0,1,0">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="PC Monitor" FontSize="19" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" Margin="20,18,0,10"/>
+            <Grid DockPanel.Dock="Top" Margin="12,0,12,6"><TextBox x:Name="SearchBox" TextChanged="OnSearch" ToolTip="Search pages, settings and sensors (Ctrl+F)"/><TextBlock x:Name="SearchHint" Text="Search  (Ctrl+F)" Foreground="{StaticResource Faint}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid>
+            <StackPanel x:Name="SearchResults" DockPanel.Dock="Top" Margin="10,0,10,4"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="NavPanel" Margin="10,0,10,14">
+                    <RadioButton x:Name="TabDash" Style="{StaticResource Nav}" Content="Home" IsChecked="True" Checked="OnTab"/>
+                    <RadioButton x:Name="TabAll" Style="{StaticResource Nav}" Content="Sensors" Checked="OnTab"/>
+                    <RadioButton x:Name="TabProc" Style="{StaticResource Nav}" Content="Processes" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabCores" Style="{StaticResource Nav}" Content="CPU cores" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabDrives" Style="{StaticResource Nav}" Content="Drives" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabHistory" Style="{StaticResource Nav}" Content="History" Checked="OnTab"/>
+
+                    <TextBlock Text="GAMES" Style="{StaticResource NavGroup}"/>
+                    <RadioButton x:Name="TabSessions" Style="{StaticResource Nav}" Content="Sessions &amp; benchmarks" Checked="OnTab"/>
+                    <RadioButton x:Name="TabOverlay" Style="{StaticResource Nav}" Content="Overlay &amp; widgets" Checked="OnTab"/>
+
+                    <TextBlock Text="PERFORMANCE" Style="{StaticResource NavGroup}"/>
+                    <RadioButton x:Name="TabAuto" Style="{StaticResource Nav}" Content="Profiles &amp; game mode" Checked="OnTab"/>
+                    <RadioButton x:Name="TabGame" Style="{StaticResource Nav}" Content="Game mode" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabGpuTune" Style="{StaticResource Nav}" Content="GPU tuning" Checked="OnTab"/>
+
+                    <TextBlock Text="HEALTH" Style="{StaticResource NavGroup}"/>
+                    <RadioButton x:Name="TabCheckup" Style="{StaticResource Nav}" Content="Checkup" Checked="OnTab"/>
+                    <RadioButton x:Name="TabCrashes" Style="{StaticResource Nav}" Content="Crashes &amp; uptime" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabSystem" Style="{StaticResource Nav}" Content="System" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabStress" Style="{StaticResource Nav}" Content="Stress test" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
+                    <RadioButton x:Name="TabNet" Style="{StaticResource Nav}" Content="Network" Checked="OnTab"/>
+
+                    <RadioButton x:Name="TabSettings" Style="{StaticResource Nav}" Content="Settings" Checked="OnTab" Margin="0,14,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+
+    <Grid x:Name="MainArea" Grid.Column="1" Margin="12,14,18,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Margin="6,0,6,10">
+            <StackPanel Margin="0,0,330,0">
+                <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                <TextBlock x:Name="SubTitle" Style="{StaticResource Small}" Text="Reading sensors…" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="StatusPill" Click="OnStatusPill" Margin="0,0,8,0" Content="Checking…" ToolTip="Health score from the Checkup page"/>
+                <ToggleButton x:Name="CompactToggle" Content="Compact" Click="OnCompact" Margin="0,0,8,0" ToolTip="Small window with just the dashboard, for a second screen"/>
+                <ToggleButton x:Name="OverlayToggle" Content="Overlay" Click="OnOverlayToggle" Margin="0,0,8,0"
+                              ToolTip="Click-through stats over games in borderless or windowed mode (Ctrl+Alt+O)"/>
+                <ToggleButton x:Name="WidgetToggle" Content="Widget" Click="OnWidgetToggle"
+                              ToolTip="A small draggable strip for a second monitor or a corner of the screen"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Update ready, welcome, what's new -->
+        <StackPanel Grid.Row="1">
+        <WrapPanel x:Name="SubTabs" Margin="6,0,6,10" Visibility="Collapsed"/>
+        <StackPanel x:Name="Notices"/>
+        <Border x:Name="UpdateBar" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,10"
+                CornerRadius="10" Background="{StaticResource OkBg}" BorderBrush="{StaticResource OkBorder}" BorderThickness="1">
+            <Grid>
+                <TextBlock x:Name="UpdateText" Foreground="{StaticResource OkFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,170,0" FontSize="12.5"/>
+                <Button x:Name="UpdateApplyBtn" Content="Restart to update" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnApplyUpdate"/>
+            </Grid>
+        </Border>
+        </StackPanel>
+
+        <!-- Banner for missing admin rights / driver -->
+        <Border x:Name="Banner" Grid.Row="2" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,10"
+                CornerRadius="10" Background="{StaticResource BannerBg}" BorderBrush="{StaticResource BannerBorder}" BorderThickness="1">
+            <Grid>
+                <TextBlock x:Name="BannerText" Foreground="{StaticResource BannerFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,150,0" FontSize="12.5"/>
+                <Button x:Name="ElevateBtn" Content="Restart as admin" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnElevate"/>
+            </Grid>
+        </Border>
+
+        <!-- Dashboard -->
+        <Grid x:Name="DashboardView" Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="1.2*"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition/>
+                <ColumnDefinition/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+
+            <!-- CPU -->
+            <Border x:Name="CardCpu" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="PROCESSOR" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="CpuName" Text="CPU" Style="{StaticResource CardName}"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="170"/>
+                            <ColumnDefinition Width="*" MaxWidth="170"/>
+                            <ColumnDefinition Width="1.1*"/>
+                        </Grid.ColumnDefinitions>
+                        <local:RingGauge x:Name="CpuTempGauge" Caption="TEMP" Maximum="100" Margin="4" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
+                        <local:RingGauge x:Name="CpuLoadGauge" Grid.Column="1" Caption="LOAD" Maximum="100" Margin="4" RingBrush="{StaticResource CpuAccent}" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
+                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="14,0,0,0"><StackPanel x:Name="CpuStats" MinWidth="210"/></Viewbox>
+                    </Grid>
+                    <Grid Grid.Row="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="64"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="● Temp" Foreground="{StaticResource TempLine}" FontSize="11" Margin="0,0,12,0"/>
+                            <TextBlock Text="● Load" Foreground="{StaticResource CpuAccent}" FontSize="11" Margin="0,0,12,0"/>
+                            <TextBlock Text="last 90 s · 0–100" Foreground="{StaticResource Faint}" FontSize="11"/>
+                        </StackPanel>
+                        <local:Sparkline x:Name="CpuChart" Grid.Row="1" Margin="0,4,0,0" AutomationProperties.Name="CPU temperature and load, last 90 seconds"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- GPU -->
+            <Border x:Name="CardGpu" Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="GRAPHICS" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="GpuName" Text="GPU" Style="{StaticResource CardName}"/>
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="170"/>
+                            <ColumnDefinition Width="*" MaxWidth="170"/>
+                            <ColumnDefinition Width="1.1*"/>
+                        </Grid.ColumnDefinitions>
+                        <local:RingGauge x:Name="GpuTempGauge" Caption="TEMP" Maximum="100" Margin="4" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
+                        <local:RingGauge x:Name="GpuLoadGauge" Grid.Column="1" Caption="LOAD" Maximum="100" Margin="4" RingBrush="{StaticResource GpuAccent}" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
+                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="14,0,0,0"><StackPanel x:Name="GpuStats" MinWidth="210"/></Viewbox>
+                    </Grid>
+                    <Grid Grid.Row="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="64"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="● Temp" Foreground="{StaticResource TempLine}" FontSize="11" Margin="0,0,12,0"/>
+                            <TextBlock Text="● Load" Foreground="{StaticResource GpuAccent}" FontSize="11" Margin="0,0,12,0"/>
+                            <TextBlock Text="last 90 s · 0–100" Foreground="{StaticResource Faint}" FontSize="11"/>
+                        </StackPanel>
+                        <local:Sparkline AutomationProperties.Name="GPU temperature and load, last 90 seconds" x:Name="GpuChart" Grid.Row="1" Margin="0,4,0,0"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Memory -->
+            <Border x:Name="CardMem" Grid.Row="1" Style="{StaticResource CardStyle}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="MEMORY" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="RamText" Text="--" Style="{StaticResource Big}" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="RamSub" Text="" Style="{StaticResource Small}"/>
+                        <TextBlock x:Name="RamSpeed" Text="" Style="{StaticResource Small}" TextWrapping="Wrap" Cursor="Hand" MouseLeftButtonUp="OnRamSpeedClick"/>
+                        <Grid Height="6" Margin="0,10,0,0">
+                            <Border Background="{StaticResource Track}" CornerRadius="3"/>
+                            <Border x:Name="RamBar" Background="{StaticResource CpuAccent}" CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
+                        </Grid>
+                        <TextBlock x:Name="VramText" Style="{StaticResource Small}" Margin="0,10,0,0"/>
+                        <Grid Height="6" Margin="0,6,0,0">
+                            <Border Background="{StaticResource Track}" CornerRadius="3"/>
+                            <Border x:Name="VramBar" Background="{StaticResource GpuAccent}" CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
+                        </Grid>
+                    </StackPanel>
+                    <local:Sparkline x:Name="RamChart" Margin="0,12,0,0" MinHeight="30"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Storage -->
+            <Border x:Name="CardStorage" Grid.Row="1" Grid.Column="1" Style="{StaticResource CardStyle}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="STORAGE" Style="{StaticResource CardTitle}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                        <StackPanel x:Name="DriveList"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- Network -->
+            <Border x:Name="CardNet" Grid.Row="1" Grid.Column="2" Style="{StaticResource CardStyle}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="NETWORK" Style="{StaticResource CardTitle}"/>
+                        <TextBlock x:Name="NetName" Style="{StaticResource Small}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="PingText" Style="{StaticResource Small}" Margin="0,2,0,0" Text="Ping --"/>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="↓ Download" Foreground="{StaticResource NetDown}" FontSize="11"/>
+                                <TextBlock x:Name="NetDown" Text="--" Style="{StaticResource Big}" FontSize="19"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="↑ Upload" Foreground="{StaticResource NetUp}" FontSize="11"/>
+                                <TextBlock x:Name="NetUp" Text="--" Style="{StaticResource Big}" FontSize="19"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                    <local:Sparkline x:Name="NetChart" Margin="0,12,0,0" MinHeight="30"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Cooling -->
+            <Border x:Name="CardCool" Grid.Row="1" Grid.Column="3" Style="{StaticResource CardStyle}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="COOLING &amp; BOARD" Style="{StaticResource CardTitle}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                        <StackPanel x:Name="CoolingList"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- All sensors -->
+        <Border x:Name="SensorsView" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource CardStyle}" Padding="0">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="18,12,26,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="110"/>
+                        <ColumnDefinition Width="110"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="SENSOR" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Grid.Column="1" Text="TYPE" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Grid.Column="2" Text="VALUE" Style="{StaticResource CardTitle}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource CardTitle}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="4" Text="MAX" Style="{StaticResource CardTitle}" HorizontalAlignment="Right"/>
+                </Grid>
+                <ListBox x:Name="SensorList" Background="Transparent" Foreground="{StaticResource Fg}" BorderThickness="0" Padding="0,0,0,8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:SensorRow}">
+                            <Grid x:Name="row" Margin="18,0,8,0" MinHeight="24">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="110"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="name" Text="{Binding Name}" VerticalAlignment="Center" Margin="14,0,0,0" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="type" Grid.Column="1" Text="{Binding Type}" Foreground="{StaticResource Faint}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" FontSize="12.5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Min}" HorizontalAlignment="Right" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="4" Text="{Binding Max}" HorizontalAlignment="Right" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                    <Setter TargetName="name" Property="Margin" Value="0,14,0,4"/>
+                                    <Setter TargetName="name" Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="name" Property="FontSize" Value="13.5"/>
+                                    <Setter TargetName="name" Property="Foreground" Value="{StaticResource AccentText}"/>
+                                    <Setter TargetName="name" Property="Grid.ColumnSpan" Value="5"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- Processes -->
+        <Border x:Name="ProcView" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource CardStyle}" Padding="0">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="18,12,18,4">
+                    <StackPanel Orientation="Horizontal">
+                        <Grid Width="220">
+                            <TextBox x:Name="ProcFilter" TextChanged="OnProcFilter"/>
+                            <TextBlock x:Name="ProcFilterHint" Text="Filter by name" Style="{StaticResource Small}" Foreground="{StaticResource Faint}"
+                                       IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,0,0"/>
+                        </Grid>
+                        <CheckBox x:Name="ProcGroup" Content="Group by app" IsChecked="True" Margin="14,0,0,0" Click="OnProcGroup"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ProcCount" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid DockPanel.Dock="Top" Margin="18,8,26,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="120"/>
+                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="110"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource HeaderBtn}" Content="NAME" Tag="Name" Click="OnProcSort" HorizontalAlignment="Left"/>
+                    <TextBlock Grid.Column="1" Text="PID" Style="{StaticResource CardTitle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Style="{StaticResource HeaderBtn}" Content="CPU" Tag="Cpu" Click="OnProcSort"/>
+                    <Button Grid.Column="3" Style="{StaticResource HeaderBtn}" Content="MEMORY" Tag="Mem" Click="OnProcSort"/>
+                    <Button Grid.Column="4" Style="{StaticResource HeaderBtn}" Content="GPU" Tag="Gpu" Click="OnProcSort"/>
+                    <Button Grid.Column="5" Style="{StaticResource HeaderBtn}" Content="VRAM" Tag="Vram" Click="OnProcSort"/>
+                </Grid>
+                <ListBox x:Name="ProcList" Background="Transparent" Foreground="{StaticResource Fg}" BorderThickness="0" Padding="0,0,0,8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="bg" Background="Transparent"><ContentPresenter/></Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="bg" Property="Background" Value="{StaticResource RowHover}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:ProcRow}">
+                            <Grid Margin="18,0,8,0" MinHeight="25">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="100"/>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="100"/>
+                                    <ColumnDefinition Width="110"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Pid}" HorizontalAlignment="Right" Foreground="{StaticResource Faint}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Cpu}" Foreground="{Binding CpuBrush}" HorizontalAlignment="Right" FontSize="12.5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Mem}" HorizontalAlignment="Right" FontSize="12.5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="4" Text="{Binding Gpu}" Foreground="{Binding GpuBrush}" HorizontalAlignment="Right" FontSize="12.5" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="5" Text="{Binding Vram}" HorizontalAlignment="Right" Foreground="{StaticResource Sub}" FontSize="12.5" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- CPU cores -->
+        <Border x:Name="CoresView" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource CardStyle}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="PER-CORE LOAD AND CLOCKS" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="CoresSummary" Style="{StaticResource Small}" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="CoresPanel"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Drives -->
+        <ScrollViewer x:Name="DrivesView" Grid.Row="3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <WrapPanel x:Name="DriveCards"/>
+                <TextBlock x:Name="DrivesNote" Style="{StaticResource Small}" Margin="10,4,10,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- History -->
+        <Border x:Name="HistoryView" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource CardStyle}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Background="{StaticResource Inset}" CornerRadius="9" Padding="3" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Temperatures" Tag="temp" IsChecked="True" Checked="OnHistoryMetric"/>
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Load" Tag="load" Checked="OnHistoryMetric"/>
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Power" Tag="power" Checked="OnHistoryMetric"/>
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="VRAM" Tag="vram" Checked="OnHistoryMetric"/>
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Network" Tag="net" Checked="OnHistoryMetric"/>
+                                <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Ping" Tag="ping" Checked="OnHistoryMetric"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Background="{StaticResource Inset}" CornerRadius="9" Padding="3" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="1 h" Tag="1" IsChecked="True" Checked="OnHistoryRange"/>
+                            <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="6 h" Tag="6" Checked="OnHistoryRange"/>
+                            <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="24 h" Tag="24" Checked="OnHistoryRange"/>
+                            <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="7 days" Tag="168" Checked="OnHistoryRange"/>
+                            <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="90 days (daily)" Tag="2160" Checked="OnHistoryRange" ToolTip="Daily temperature averages kept forever: spot dust or drying thermal paste"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <StackPanel x:Name="HistoryStats" Orientation="Horizontal"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Export this range (CSV)" Click="OnExportHistory" Margin="0,0,8,0"/>
+                        <Button Content="Open history folder" Click="OnOpenHistoryFolder"/>
+                    </StackPanel>
+                </Grid>
+                <local:HistoryChart x:Name="HistoryChartCtl"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Sessions -->
+        <Border x:Name="SessionsView" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource CardStyle}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock Text="GAME SESSIONS" Style="{StaticResource CardTitle}"/>
+                    <TextBlock x:Name="SessionsNow" Style="{StaticResource Small}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="SessionList"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- System -->
+        <ScrollViewer x:Name="SystemView" Grid.Row="3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <WrapPanel x:Name="SystemCards"/>
+        </ScrollViewer>
+
+        <!-- Settings -->
+        <ScrollViewer x:Name="SettingsView" Grid.Row="3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="SettingsLeft">
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel x:Name="AlertSettings">
+                            <TextBlock Text="WARNINGS" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,10"
+                                       Text="A Windows notification when a reading stays at or above its limit. The message names the app using the most CPU, GPU or memory at the time."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="TRAY ICON" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Small}" Text="The number drawn in the tray icon." Margin="0,4,0,8"/>
+                            <WrapPanel x:Name="TrayChoices"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel x:Name="DisplaySettings">
+                            <TextBlock Text="LOOK AND UNITS" Style="{StaticResource CardTitle}"/>
+                            <WrapPanel x:Name="UnitChoices" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="POWER" Style="{StaticResource CardTitle}"/>
+                            <TextBlock x:Name="BatteryText" Style="{StaticResource Small}" Margin="0,4,0,8"/>
+                            <TextBlock Style="{StaticResource Small}" Text="Windows power plan (also in the tray menu)" Margin="0,0,0,6"/>
+                            <WrapPanel x:Name="PlanChoices"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="SettingsRight" Grid.Column="1">
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="GAME OVERLAY" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                       Text="Ctrl+Alt+O shows or hides it. It's click-through and draws over games in borderless or windowed mode; exclusive fullscreen covers it."/>
+                            <Button Content="Layout, position and what it shows…" Click="OnOpenOverlayPage" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="FpsCheck" Content="Show FPS of the game in front" Click="OnSettingChanged"/>
+                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,4"
+                                       Text="FPS comes from PresentMon, a free tool by Intel. PC Monitor can download it for you (about 1 MB, from Intel's GitHub; it's only kept if it carries Intel's signature)."/>
+                            <WrapPanel>
+                                <Button x:Name="PresentMonDownloadBtn" Content="Download PresentMon" Click="OnDownloadPresentMon" Margin="0,0,6,6"/>
+                                <Button Content="Use a copy I already have…" Click="OnBrowsePresentMon" Margin="0,0,6,6"/>
+                            </WrapPanel>
+                            <TextBox x:Name="PresentMonPath" IsReadOnly="True" Margin="0,2,0,0" ToolTip="The PresentMon PC Monitor uses"/>
+                            <TextBlock x:Name="FpsStatus" Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="NETWORK" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource Small}" Text="Ping target (a game server, discord.com, 1.1.1.1, your router…)" Margin="0,4,0,6"/>
+                            <TextBox x:Name="PingHostBox" LostFocus="OnSettingChanged"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="HISTORY AND STARTUP" Style="{StaticResource CardTitle}"/>
+                            <CheckBox x:Name="HistoryCheck" Content="Keep history (one row every 5 seconds, a few MB a day)" Margin="0,8,0,6" Click="OnSettingChanged"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Style="{StaticResource Small}" Text="Keep for" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="HistoryDaysBox" Width="50" LostFocus="OnSettingChanged"/>
+                                <TextBlock Style="{StaticResource Small}" Text="days" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <ToggleButton x:Name="StartupToggle" Content="Start with Windows" Click="OnStartupToggle" HorizontalAlignment="Left"
+                                          ToolTip="Start minimised to the tray at sign-in (uses Task Scheduler)"/>
+                            <TextBlock x:Name="StartupStatus" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <Button x:Name="InstallBtn" Content="Install to Program Files" Click="OnInstall" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+    </Grid>
+</Window>
