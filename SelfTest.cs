@@ -14,6 +14,11 @@ namespace PCMonitor;
 /// </summary>
 public static class SelfTest
 {
+    static bool TryImport(System.Security.Cryptography.ECDsa ec, string b64)
+    {
+        try { ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(b64), out _); return true; } catch { return false; }
+    }
+
     public static int Run(string path)
     {
         var sb = new StringBuilder();
@@ -247,6 +252,108 @@ public static class SelfTest
                 }
             }
             finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        });
+
+        Try("update check", () =>
+        {
+            const string rel = "https://github.com/4zeee/pcmonitor/releases/download/v9.1.0/";
+            string json = "{\"tag_name\":\"v9.1.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/4zeee/pcmonitor/releases/tag/v9.1.0\",\"assets\":["
+                + "{\"name\":\"PCMonitor-9.1.0-win-x64.zip\",\"size\":10,\"browser_download_url\":\"" + rel + "PCMonitor-9.1.0-win-x64.zip\"},"
+                + "{\"name\":\"PCMonitor-9.1.0-win-x64.exe\",\"size\":1234,\"browser_download_url\":\"" + rel + "PCMonitor-9.1.0-win-x64.exe\"},"
+                + "{\"name\":\"PCMonitor-9.1.0-win-x64.exe.sig\",\"size\":96,\"browser_download_url\":\"" + rel + "PCMonitor-9.1.0-win-x64.exe.sig\"}]}";
+            var r = UpdateCheck.Parse(json);
+            Check("release read", r != null && r.Version == new Version(9, 1, 0) && r.ExeSize == 1234 && r.CanSelfUpdate);
+            Check("newer than this copy", Installer.IsNewer(r?.Version, new Version(3, 5, 3, 0)));
+            Check("same version not offered", !Installer.IsNewer(new Version(3, 5, 3), new Version(3, 5, 3)));
+            var unsigned = UpdateCheck.Parse(json.Replace("PCMonitor-9.1.0-win-x64.exe.sig", "notes.txt"));
+            Check("unsigned release only gets a link", unsigned != null && !unsigned.CanSelfUpdate);
+            var foreign = UpdateCheck.Parse(json.Replace(rel, "https://example.com/"));
+            Check("files from elsewhere ignored", foreign != null && !foreign.CanSelfUpdate);
+            Check("drafts ignored", UpdateCheck.Parse(json.Replace("\"draft\":false", "\"draft\":true")) == null);
+            Check("built-in public key loads", UpdateSigning.Verify(Path.Combine(AppContext.BaseDirectory, "nope"), "AA==") == false
+                && System.Security.Cryptography.ECDsa.Create() is var ec0 && TryImport(ec0, UpdateSigning.PublicKey));
+
+            // Sign and verify with a throwaway key, never the real one.
+            string dir = Path.Combine(Path.GetTempPath(), "pcm-sign-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string key = Path.Combine(dir, "test.key"), file = Path.Combine(dir, "PCMonitor.exe");
+                UpdateSigning.GenerateKey(key);
+                string pub = File.ReadAllText(key + ".pub");
+                File.WriteAllText(file, "pretend exe");
+                UpdateSigning.Sign(file, key);
+                string sig = File.ReadAllText(file + ".sig");
+                Check("signed file verifies", UpdateSigning.Verify(file, sig, pub));
+                Check("not with another key", !UpdateSigning.Verify(file, sig));
+                File.AppendAllText(file, "!");
+                Check("tampered file fails", !UpdateSigning.Verify(file, sig, pub));
+                bool refused = false;
+                try { UpdateSigning.GenerateKey(key); } catch (IOException) { refused = true; }
+                Check("existing key never overwritten", refused);
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        });
+
+        // The real signing key (only on the release PC) must match the public key built into the app.
+        if (Environment.GetEnvironmentVariable("PCMONITOR_SELFTEST_SIGNKEY") is { Length: > 0 } realKey && File.Exists(realKey)) Try("release key matches app", () =>
+        {
+            string f = Path.Combine(Path.GetTempPath(), "pcm-keycheck-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                File.WriteAllText(f, "key check");
+                UpdateSigning.Sign(f, realKey);
+                Check("release key matches built-in public key", UpdateSigning.Verify(f, File.ReadAllText(f + ".sig")));
+            }
+            finally { try { File.Delete(f); File.Delete(f + ".sig"); } catch (IOException) { } }
+        });
+
+        // Network tests only when asked for (PCMONITOR_SELFTEST_NETWORK=1), so normal runs stay offline.
+        if (Environment.GetEnvironmentVariable("PCMONITOR_SELFTEST_NETWORK") == "1") Try("update check online", () =>
+        {
+            var live = System.Threading.Tasks.Task.Run(() => UpdateCheck.FetchAsync()).GetAwaiter().GetResult();
+            Check("GitHub latest release read", live != null && live.Version >= new Version(3, 5, 2), live == null ? "null" : $"{live.Version} signed={live.CanSelfUpdate}");
+
+            // Full download path against a local server: streamed, size-checked, signature-checked, then staged.
+            string dir = Path.Combine(Path.GetTempPath(), "pcm-dl-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var listener = new System.Net.HttpListener();
+            try
+            {
+                string key = Path.Combine(dir, "t.key"), exe = Path.Combine(dir, "src.exe");
+                UpdateSigning.GenerateKey(key);
+                File.WriteAllBytes(exe, System.Security.Cryptography.RandomNumberGenerator.GetBytes(300_000));
+                UpdateSigning.Sign(exe, key);
+                int port = 18000 + Random.Shared.Next(2000);
+                string prefix = $"http://localhost:{port}/";
+                listener.Prefixes.Add(prefix);
+                listener.Start();
+                byte[] body = File.ReadAllBytes(exe), sigBytes = File.ReadAllBytes(exe + ".sig");
+                bool tamper = false;
+                var server = System.Threading.Tasks.Task.Run(() =>
+                {
+                    while (listener.IsListening)
+                    {
+                        System.Net.HttpListenerContext c;
+                        try { c = listener.GetContext(); } catch { return; }
+                        byte[] data = c.Request.Url!.AbsolutePath.EndsWith(".sig") ? sigBytes : body.ToArray();
+                        if (tamper && !c.Request.Url.AbsolutePath.EndsWith(".sig")) data[^1] ^= 1;
+                        c.Response.ContentLength64 = data.Length;
+                        c.Response.OutputStream.Write(data);
+                        c.Response.Close();
+                    }
+                });
+                var rel = new ReleaseInfo(new Version(9, 9, 9), prefix, prefix + "a.exe", body.Length, prefix + "a.exe.sig");
+                string pub = File.ReadAllText(key + ".pub"), stage = Path.Combine(dir, "update");
+                string got = System.Threading.Tasks.Task.Run(() => UpdateCheck.DownloadAsync(rel, stage, default, pub)).GetAwaiter().GetResult();
+                Check("download staged as PCMonitor.exe", got.EndsWith("PCMonitor.exe") && File.ReadAllBytes(got).SequenceEqual(body));
+                File.Delete(got);
+                tamper = true;
+                bool refused = false;
+                try { System.Threading.Tasks.Task.Run(() => UpdateCheck.DownloadAsync(rel, stage, default, pub)).GetAwaiter().GetResult(); } catch (InvalidDataException) { refused = true; }
+                Check("tampered download refused and deleted", refused && !File.Exists(Path.Combine(stage, "PCMonitor.exe")) && !File.Exists(Path.Combine(stage, "PCMonitor.exe.download")));
+            }
+            finally { try { listener.Stop(); } catch { } try { Directory.Delete(dir, true); } catch (IOException) { } }
         });
 
         Try("settings validation", () =>

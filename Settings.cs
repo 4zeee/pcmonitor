@@ -133,6 +133,9 @@ public sealed class AppSettings
     public bool FirstRunDone { get; set; }
     /// <summary>The "no admin rights" banner on Home was closed; the sidebar status still says Limited.</summary>
     public bool AdminBannerHidden { get; set; }
+    /// <summary>Ask GitHub for a newer signed release every 12 hours and download it in the background.</summary>
+    public bool AutoUpdateCheck { get; set; } = true;
+    public DateTime LastUpdateCheck { get; set; }
     public string LastSeenVersion { get; set; } = "";
     public string LastDriver { get; set; } = "";
     public DateTime DriverChangedAt { get; set; }

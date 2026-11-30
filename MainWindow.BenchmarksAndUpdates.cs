@@ -33,9 +33,13 @@ public partial class MainWindow
         t.Tick += (_, _) => { if (TabNet.IsChecked == true && _appIoHost != null) Safe("appio", RefreshAppIo); };
         t.Start();
         var u = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
-        u.Tick += (_, _) => CheckStagedUpdate();
+        u.Tick += (_, _) => { CheckStagedUpdate(); _ = MaybeCheckOnline(); };
         u.Start();
         Loaded += (_, _) => CheckStagedUpdate();
+        // First online check a minute after start, so it never slows down opening the app.
+        var first = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        first.Tick += (_, _) => { first.Stop(); _ = MaybeCheckOnline(); };
+        first.Start();
         // The admin dump also exercises per-app I/O tracing so it can be checked from the dump.
         if (Environment.GetCommandLineArgs().Contains("--dump") && _isAdmin) _appIo.Start();
     }
@@ -346,7 +350,90 @@ public partial class MainWindow
 
     void OnApplyUpdate(object sender, RoutedEventArgs e)
     {
+        if (_updatePage != null) { Open(_updatePage); return; }
         if (Installer.BeginUpdate()) ExitApp();
+    }
+
+    // ------------------------------------------------------ online update check
+
+    string? _updatePage;
+    bool _checking, _downloadWaiting;
+    TextBlock? _updateStatus;
+
+    static bool Offline => Environment.GetCommandLineArgs().Any(a => a is "--screenshot" or "--dump" or "--selftest");
+
+    /// <summary>Every 12 hours (sooner if a download was waiting for a game to end).</summary>
+    async Task MaybeCheckOnline()
+    {
+        if (_testMode || Offline || !_cfg.AutoUpdateCheck) return;
+        bool due = DateTime.Now - _cfg.LastUpdateCheck > TimeSpan.FromHours(12);
+        if (!due && !(_downloadWaiting && !GameRunning)) return;
+        await CheckOnline(manual: false);
+    }
+
+    bool GameRunning => _sessions.Active || _gameModeOn;
+
+    static bool CanStage()
+    {
+        if (!Installer.UpdateAllowed) return false;
+        try { Directory.CreateDirectory(AppPaths.UpdateDir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        return AppPaths.CanWrite(AppPaths.UpdateDir);
+    }
+
+    async Task CheckOnline(bool manual)
+    {
+        if (_checking) return;
+        _checking = true;
+        try
+        {
+            SetUpdateStatus("Checking…");
+            var r = await UpdateCheck.FetchAsync();
+            _cfg.LastUpdateCheck = DateTime.Now; _cfg.Save();
+            var current = Installer.FileVer(AppPaths.Exe);
+            if (r == null) { SetUpdateStatus("Couldn't reach GitHub. Tries again later."); return; }
+            if (!Installer.IsNewer(r.Version, current)) { _downloadWaiting = false; SetUpdateStatus($"Up to date · checked {DateTime.Now:HH:mm}"); return; }
+            // Already downloaded: the staged-update check offers it.
+            if (File.Exists(StagedExe) && Installer.FileVer(StagedExe) is Version sv && sv >= r.Version) { _updateOffered = false; CheckStagedUpdate(); SetUpdateStatus($"Version {r.Version.ToString(3)} is ready"); return; }
+            if (!r.CanSelfUpdate || !CanStage()) { OfferDownloadPage(r); return; }
+            if (GameRunning && !manual) { _downloadWaiting = true; SetUpdateStatus($"Version {r.Version.ToString(3)} is out; downloads after your game"); return; }
+            _downloadWaiting = false;
+            SetUpdateStatus($"Downloading version {r.Version.ToString(3)}…");
+            await UpdateCheck.DownloadAsync(r, AppPaths.UpdateDir);
+            _updatePage = null;
+            _updateOffered = false;
+            CheckStagedUpdate();
+            SetUpdateStatus($"Version {r.Version.ToString(3)} is ready");
+        }
+        catch (Exception e)
+        {
+            SensorService.LogError("update check", e);
+            SetUpdateStatus(e is InvalidDataException ? e.Message : "Update check failed. Tries again later.");
+        }
+        finally { _checking = false; }
+    }
+
+    /// <summary>When the app can't install it itself (unsigned release, or no rights to the install folder): point to the page.</summary>
+    void OfferDownloadPage(ReleaseInfo r)
+    {
+        _updatePage = r.PageUrl;
+        UpdateBar.Visibility = Visibility.Visible;
+        UpdateApplyBtn.Visibility = Visibility.Visible;
+        UpdateApplyBtn.Content = "Download page";
+        UpdateText.Text = $"Version {r.Version.ToString(3)} is out.";
+        SetUpdateStatus($"Version {r.Version.ToString(3)} is out");
+    }
+
+    void SetUpdateStatus(string text) { if (_updateStatus != null) _updateStatus.Text = text; }
+
+    void UpdatesCard(Panel host)
+    {
+        NewCard(host, "UPDATES", out var b, help: "Asks GitHub for the latest release every 12 hours. A new version downloads in the background and is only used if its signature checks out; then Restart to update appears. Nothing else is sent.");
+        var on = new CheckBox { Content = "Check for updates", IsChecked = _cfg.AutoUpdateCheck };
+        on.Click += (_, _) => { _cfg.AutoUpdateCheck = on.IsChecked == true; _cfg.Save(); };
+        b.Children.Add(on);
+        var row = new WrapPanel(); b.Children.Add(row);
+        Btn(row, "Check now", () => _ = CheckOnline(manual: true));
+        _updateStatus = Para(b, _cfg.LastUpdateCheck == default ? "Not checked yet" : $"Last checked {_cfg.LastUpdateCheck:ddd HH:mm}", null, 12.5, 6);
     }
 
     // ------------------------------------------------------- history export

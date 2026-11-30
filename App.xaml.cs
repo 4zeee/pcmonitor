@@ -28,6 +28,22 @@ public partial class App : Application
         if (st >= 0 && st + 1 < e.Args.Length) { int fails = SelfTest.Run(e.Args[st + 1]); Environment.ExitCode = fails == 0 ? 0 : 1; Shutdown(Environment.ExitCode); return; }
 
         if (Array.IndexOf(e.Args, "--install") >= 0) { Installer.RunInstall(e.Args); Shutdown(); return; }
+        // Release tooling: `--gen-signing-key path` once, then `--sign file keyfile` for every release (see publish.ps1).
+        int gk = Array.IndexOf(e.Args, "--gen-signing-key");
+        int sg = Array.IndexOf(e.Args, "--sign");
+        if (gk >= 0 || sg >= 0)
+        {
+            try
+            {
+                if (gk >= 0 && gk + 1 < e.Args.Length) UpdateSigning.GenerateKey(e.Args[gk + 1]);
+                else if (sg >= 0 && sg + 2 < e.Args.Length) UpdateSigning.Sign(e.Args[sg + 1], e.Args[sg + 2]);
+                else throw new ArgumentException("usage: --gen-signing-key path | --sign file keyfile");
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex) { SensorService.LogError("signing", ex); Environment.ExitCode = 1; }
+            Shutdown(Environment.ExitCode);
+            return;
+        }
         if (Array.IndexOf(e.Args, "--apply-update") >= 0) { Installer.RunUpdate(e.Args); Shutdown(); return; }
         if (Array.IndexOf(e.Args, "--updated") >= 0) System.Threading.Tasks.Task.Run(Installer.CleanStaged);
 

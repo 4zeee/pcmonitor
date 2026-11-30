@@ -110,6 +110,7 @@ public partial class MainWindow : Window
         var setupHost = new StackPanel();
         SettingsRight.Children.Insert(0, setupHost);
         SetupCard(setupHost);
+        UpdatesCard(SettingsRight);
         ShortcutsCard(SettingsRight);
 
         _history.Enabled = _cfg.HistoryEnabled;

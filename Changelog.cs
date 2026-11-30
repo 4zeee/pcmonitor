@@ -22,6 +22,10 @@ public static class Changelog
 {
     public static readonly Dictionary<string, string[]> Notes = new()
     {
+        ["3.5.3"] = new[]
+        {
+            "Updates itself: checks GitHub every 12 hours, downloads a new version in the background, and offers Restart to update once its signature checks out. Settings → Updates.",
+        },
         ["3.5.2"] = new[]
         {
             "Fixed: Start with Windows couldn't install into Program Files when the app was run from the single-file download.",
