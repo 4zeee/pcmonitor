@@ -31,6 +31,79 @@ public partial class MainWindow
         return body;
     }
 
+    /// <summary>
+    /// A games-style description pane: settings rows stay one line, and hovering or tabbing to one fills a fixed panel
+    /// on the right with what it does. Below ~900 px of width the pane hides and the same text becomes each item's tooltip.
+    /// </summary>
+    sealed class DescPane
+    {
+        public readonly Border Box;
+        public readonly TextBlock Title, Body;
+        public readonly string IntroTitle, Intro;
+        public readonly List<(FrameworkElement el, string text)> Items = new();
+        public bool Shown = true;
+        public DescPane(Border box, TextBlock title, TextBlock body, string introTitle, string intro) { Box = box; Title = title; Body = body; IntroTitle = introTitle; Intro = intro; }
+    }
+    readonly Dictionary<Panel, DescPane> _panes = new();
+
+    /// <summary>Like <see cref="AddPage"/>, with a description pane beside the scrolling content.</summary>
+    StackPanel AddPageWithPane(RadioButton nav, Action? show, string introTitle, string intro)
+    {
+        var body = new StackPanel { Margin = new Thickness(0, 0, 4, 0) };
+        var sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body };
+        var grid = new Grid { Visibility = Visibility.Collapsed };
+        var paneCol = new ColumnDefinition { Width = new GridLength(300) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(paneCol);
+        grid.Children.Add(sv);
+        var title = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Res<Brush>("Fg"), TextWrapping = TextWrapping.Wrap };
+        var text = new TextBlock { FontSize = 13, Foreground = Res<Brush>("Sub"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), LineHeight = 20 };
+        var inner = new StackPanel();
+        inner.Children.Add(new TextBlock { Text = "ABOUT", Style = Res<Style>("CardTitle"), Margin = new Thickness(0, 0, 0, 8) });
+        inner.Children.Add(title);
+        inner.Children.Add(text);
+        var box = new Border { Style = Res<Style>("CardStyle"), VerticalAlignment = VerticalAlignment.Top, Child = inner, Margin = new Thickness(6, 6, 6, 6) };
+        Grid.SetColumn(box, 1);
+        grid.Children.Add(box);
+        Grid.SetRow(grid, 3);
+        MainArea.Children.Add(grid);
+        _pages.Add((nav, grid, show));
+        var pane = new DescPane(box, title, text, introTitle, intro);
+        _panes[body] = pane;
+        ShowDesc(pane, introTitle, intro);
+        grid.SizeChanged += (_, _) =>
+        {
+            bool fit = grid.ActualWidth >= 900;
+            if (fit == pane.Shown) return;
+            pane.Shown = fit;
+            paneCol.Width = new GridLength(fit ? 300 : 0);
+            box.Visibility = fit ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var (el, t) in pane.Items) el.ToolTip = fit ? null : t;
+        };
+        return body;
+    }
+
+    static void ShowDesc(DescPane p, string title, string text) { p.Title.Text = title; p.Body.Text = text; }
+
+    /// <summary>Call at the start of a page rebuild: forget the old elements and show the page's own intro.</summary>
+    void ResetDesc(Panel page)
+    {
+        if (!_panes.TryGetValue(page, out var p)) return;
+        p.Items.Clear();
+        ShowDesc(p, p.IntroTitle, p.Intro);
+    }
+
+    /// <summary>Hovering or focusing <paramref name="el"/> puts its explanation in the page's description pane.</summary>
+    T Describe<T>(Panel page, T el, string title, string text) where T : FrameworkElement
+    {
+        if (!_panes.TryGetValue(page, out var p)) { el.ToolTip = text; return el; }
+        p.Items.Add((el, text));
+        if (!p.Shown) el.ToolTip = text;
+        el.MouseEnter += (_, _) => ShowDesc(p, title, text);
+        el.IsKeyboardFocusWithinChanged += (_, e) => { if (e.NewValue is true) ShowDesc(p, title, text); };
+        return el;
+    }
+
     StackPanel _checkupPage = null!, _crashPage = null!, _netPage = null!;
 
     void InitPages()
@@ -55,13 +128,13 @@ public partial class MainWindow
         DisplaySettings.Children.Add(themeHost);
         Choices(themeHost, Theme.Names.Select(n => (n, n)), _cfg.Theme, v => { _cfg.Theme = v; _cfg.Save(); ApplyAccent(); });
         var scaleHost = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        DisplaySettings.Children.Add(new TextBlock { Text = "Size (handy on high-resolution or DSR desktops)", Style = Res<Style>("Small"), Margin = new Thickness(0, 10, 0, 0) });
+        DisplaySettings.Children.Add(new TextBlock { Text = "Size", Style = Res<Style>("Small"), Margin = new Thickness(0, 10, 0, 0), ToolTip = "Handy on 4K or DSR desktops" });
         DisplaySettings.Children.Add(scaleHost);
         Choices(scaleHost, new[] { ("100%", 1.0), ("110%", 1.1), ("125%", 1.25), ("150%", 1.5) }, _cfg.UiScale, v => { _cfg.UiScale = v; _cfg.Save(); ApplyScale(); });
         ApplyScale();
         DisplaySettings.Children.Add(new TextBlock { Text = "Accent colour", Style = Res<Style>("Small"), Margin = new Thickness(0, 10, 0, 0) });
         DisplaySettings.Children.Add(accentHost);
-        Choices(accentHost, new[] { ("Violet", "#8B7CFF"), ("Blue", "#4C8DFF"), ("Teal", "#2EC4B6"), ("Orange", "#FF8A3D"), ("Pink", "#FF5FA2") }, _cfg.Accent, v => { _cfg.Accent = v; _cfg.Save(); ApplyAccent(); });
+        Choices(accentHost, new[] { ("Blue", "#4C8DFF"), ("Teal", "#2EC4B6"), ("Violet", "#8B7CFF"), ("Orange", "#FF8A3D"), ("Pink", "#FF5FA2") }, _cfg.Accent, v => { _cfg.Accent = v; _cfg.Save(); ApplyAccent(); });
         ApplyAccent();
         _dashSettingsHost = new StackPanel();
         DisplaySettings.Children.Add(_dashSettingsHost);
@@ -89,21 +162,101 @@ public partial class MainWindow
 
     // ------------------------------------------------------------ UI helpers
 
-    Border NewCard(Panel host, string title, out StackPanel body, double width = double.NaN)
+    /// <summary>A card with a title and, when <paramref name="help"/> is given, a "?" next to it that explains the card on hover.</summary>
+    Border NewCard(Panel host, string title, out StackPanel body, double width = double.NaN, string? help = null, bool hero = false)
     {
-        var c = new Border { Style = Res<Style>("CardStyle"), Width = width };
+        var c = new Border { Style = Res<Style>(hero ? "HeroCard" : "CardStyle"), Width = width };
         body = new StackPanel();
-        if (title.Length > 0) body.Children.Add(new TextBlock { Text = title, Style = Res<Style>("CardTitle"), Margin = new Thickness(0, 0, 0, 6) });
+        if (title.Length > 0) body.Children.Add(TitleRow(title, help));
         c.Child = body;
         host.Children.Add(c);
         return c;
     }
 
+    FrameworkElement TitleRow(string title, string? help)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        row.Children.Add(new TextBlock { Text = title, Style = Res<Style>("CardTitle"), VerticalAlignment = VerticalAlignment.Center });
+        if (help != null) row.Children.Add(HelpIcon(help));
+        return row;
+    }
+
+    /// <summary>A small "?" that shows an explanation on hover or keyboard focus.</summary>
+    FrameworkElement HelpIcon(string help)
+    {
+        var tip = new ToolTip { Content = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 } };
+        var b = new Button { Style = Res<Style>("Ghost"), Margin = new Thickness(4, -4, 0, -4), Padding = new Thickness(0), ToolTip = tip,
+            Content = new TextBlock { Text = "\uE9CE", Style = Res<Style>("Icon"), FontSize = 12 } };
+        ToolTipService.SetInitialShowDelay(b, 150);
+        ToolTipService.SetShowDuration(b, 60000);
+        b.Click += (_, _) => tip.IsOpen = !tip.IsOpen;
+        System.Windows.Automation.AutomationProperties.SetName(b, "About: " + help);
+        return b;
+    }
+
+    /// <summary>Status or result text. Help belongs in <see cref="Desc"/>, <see cref="More"/> or a card's "?".</summary>
     TextBlock Para(Panel p, string text, Brush? brush = null, double size = 12.5, double top = 4)
     {
-        var t = new TextBlock { Text = text, Foreground = brush ?? Res<Brush>("Sub"), FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
+        var t = new TextBlock { Text = text, Foreground = brush ?? Res<Brush>("Sub"), FontSize = Math.Max(12, size), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0) };
         p.Children.Add(t);
         return t;
+    }
+
+    /// <summary>The one line under a card title saying what the card is for.</summary>
+    TextBlock Desc(Panel p, string text)
+    {
+        var t = new TextBlock { Text = text, Style = Res<Style>("Desc") };
+        p.Children.Add(t);
+        return t;
+    }
+
+    /// <summary>Reference text that most people read once: folded away behind "More".</summary>
+    void More(Panel p, params string[] lines)
+    {
+        var body = new StackPanel { Visibility = Visibility.Collapsed, MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0) };
+        foreach (var l in lines) body.Children.Add(new TextBlock { Text = l, Foreground = Res<Brush>("Sub"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        var chevron = new TextBlock { Text = "\uE70D", Style = Res<Style>("Icon"), FontSize = 9, Margin = new Thickness(6, 1, 0, 0) };
+        var label = new StackPanel { Orientation = Orientation.Horizontal };
+        label.Children.Add(new TextBlock { Text = "More" });
+        label.Children.Add(chevron);
+        var toggle = new System.Windows.Controls.Primitives.ToggleButton { Style = Res<Style>("Ghost"), Content = label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 4, 0, 0) };
+        toggle.Checked += (_, _) => { body.Visibility = Visibility.Visible; ((TextBlock)label.Children[0]).Text = "Less"; chevron.Text = "\uE70E"; };
+        toggle.Unchecked += (_, _) => { body.Visibility = Visibility.Collapsed; ((TextBlock)label.Children[0]).Text = "More"; chevron.Text = "\uE70D"; };
+        p.Children.Add(toggle);
+        p.Children.Add(body);
+    }
+
+    /// <summary>Hardware safety limits: always visible, never folded away, and used for nothing else.</summary>
+    void Safety(Panel p, params string[] lines)
+    {
+        var g = new Grid { Margin = new Thickness(0, 8, 0, 4), MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.Children.Add(new TextBlock { Text = "\uEA18", Style = Res<Style>("Icon"), Foreground = Res<Brush>("GpuAccent"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 8, 0) });
+        var sp = new StackPanel();
+        foreach (var l in lines) sp.Children.Add(new TextBlock { Text = l, Foreground = Res<Brush>("Fg"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2) });
+        Grid.SetColumn(sp, 1); g.Children.Add(sp);
+        p.Children.Add(g);
+    }
+
+    /// <summary>Shown in place of a value or control that needs admin rights. Clicking it restarts as admin.</summary>
+    FrameworkElement Lock(string text = "Needs admin")
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = "\uE72E", Style = Res<Style>("Icon"), FontSize = 11, Foreground = Warm, Margin = new Thickness(0, 0, 5, 0) });
+        sp.Children.Add(new TextBlock { Text = text, Foreground = Warm, FontSize = 12 });
+        var b = new Button { Style = Res<Style>("Ghost"), Content = sp, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 2, 0, 0), ToolTip = "Restart as admin" };
+        b.Click += (_, _) => OnElevate(this, new RoutedEventArgs());
+        return b;
+    }
+
+    /// <summary>A short status word in a tinted pill ("On", "Card's own curve", "3 suggestions").</summary>
+    Border Chip(string text, Brush fg)
+    {
+        var c = fg is SolidColorBrush sb ? sb.Color : Colors.Gray;
+        var bg = new SolidColorBrush(Color.FromArgb(0x22, c.R, c.G, c.B)); bg.Freeze();
+        return new Border { Background = bg, CornerRadius = new CornerRadius(3), Padding = new Thickness(7, 2, 7, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = text, Foreground = fg, FontSize = 11.5, FontWeight = FontWeights.SemiBold } };
     }
 
     Button Btn(Panel p, string text, Action click, string? tip = null)
@@ -112,6 +265,46 @@ public partial class MainWindow
         b.Click += (_, _) => Safe("button " + text, click);
         p.Children.Add(b);
         return b;
+    }
+
+    Button Primary(Button b) { b.Style = Res<Style>("Primary"); return b; }
+
+    /// <summary>A big reading with its unit set smaller and dimmer beside it ("21.4 GB"), so the number reads first.</summary>
+    void SetValue(TextBlock tb, string number, string unit)
+    {
+        tb.Inlines.Clear();
+        tb.Inlines.Add(new Run(number));
+        if (unit.Length > 0) tb.Inlines.Add(new Run(" " + unit) { FontSize = tb.FontSize * 0.58, Foreground = Res<Brush>("Sub") });
+    }
+
+    /// <summary>Same, splitting an already formatted value such as "1.9 KB/s" at its last space.</summary>
+    void SetValue(TextBlock tb, string formatted)
+    {
+        int i = formatted.LastIndexOf(' ');
+        if (i > 0 && !char.IsDigit(formatted[^1])) SetValue(tb, formatted[..i], formatted[(i + 1)..]);
+        else SetValue(tb, formatted, "");
+    }
+
+    /// <summary>An icon-only button (edit, delete, reset) with its name as tooltip and for screen readers.</summary>
+    Button IconBtn(string glyph, string name, Action click)
+    {
+        var b = new Button { Style = Res<Style>("Ghost"), Margin = new Thickness(4, 0, 0, 0), ToolTip = name, Content = new TextBlock { Text = glyph, Style = Res<Style>("Icon") } };
+        System.Windows.Automation.AutomationProperties.SetName(b, name);
+        b.Click += (_, _) => Safe("button " + name, click);
+        return b;
+    }
+
+    /// <summary>A thin progress bar with a label, for "how far along" values that would otherwise be a sentence.</summary>
+    FrameworkElement Meter(double fraction, string label)
+    {
+        var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0), MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left };
+        sp.Children.Add(new TextBlock { Text = label, Style = Res<Style>("Small") });
+        var track = new Border { Background = Res<Brush>("Track"), Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 4, 0, 0) };
+        var fill = new Border { Background = Res<Brush>("Accent"), CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left };
+        track.Child = fill;
+        track.SizeChanged += (_, _) => fill.Width = track.ActualWidth * Math.Clamp(fraction, 0, 1);
+        sp.Children.Add(track);
+        return sp;
     }
 
     static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception e) { SensorService.LogError("open " + target, e); } }
@@ -138,16 +331,21 @@ public partial class MainWindow
         _ => Res<Brush>("Faint"),
     };
 
-    /// <summary>One line of a checklist: coloured dot, title, explanation, optional buttons.</summary>
+    static string StatusGlyph(Status s) => s switch
+    {
+        Status.Good => "\uE73E", Status.Warn => "\uE7BA", Status.Bad => "\uEA39", Status.Info => "\uE946", _ => "\uE9CE",
+    };
+
+    /// <summary>One line of a checklist: a status icon (shape and colour both carry the meaning), title, one line of detail, buttons.</summary>
     void CheckRow(Panel host, Status st, string title, string detail, params (string label, Action act)[] actions)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        var row = new Grid { Margin = new Thickness(0, 0, 0, detail.Length > 0 || actions.Length > 0 ? 12 : 6) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.Children.Add(new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = StatusBrush(st), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Left });
+        row.Children.Add(new TextBlock { Text = StatusGlyph(st), Style = Res<Style>("Icon"), Foreground = StatusBrush(st), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
         var sp = new StackPanel();
         sp.Children.Add(new TextBlock { Text = title, Foreground = Res<Brush>("Fg"), FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        if (detail.Length > 0) Para(sp, detail, null, 12.5, 2);
+        if (detail.Length > 0) { var dt = Para(sp, detail, null, 12.5, 2); dt.MaxWidth = 720; dt.HorizontalAlignment = HorizontalAlignment.Left; }
         if (actions.Length > 0)
         {
             var bp = new WrapPanel();
@@ -191,7 +389,7 @@ public partial class MainWindow
         if (_sys?.RunningMts is int run)
         {
             if (_sys.ProfileOff == true)
-                Add(Status.Warn, $"RAM running at {run} MT/s instead of its rated {_sys.RatedMts}", "EXPO/XMP is off. Turn it on in the BIOS for free performance in CPU-heavy games.", ("How to fix", () => TabSystem.IsChecked = true));
+                Add(Status.Warn, $"RAM running at {run} MT/s instead of its rated {_sys.RatedMts}", "EXPO/XMP is off. Turn it on in the BIOS; CPU-heavy games gain the most.", ("How to fix", () => TabSystem.IsChecked = true));
             else Add(Status.Good, $"RAM at {run} MT/s" + (_sys.RatedMts is int r ? $" (rated {r})" : ""), "");
         }
 
@@ -201,12 +399,12 @@ public partial class MainWindow
         {
             if (nvidia && !d.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase))
                 Add(Status.Bad, $"{d.Name} is plugged into the motherboard, not the graphics card",
-                    $"It's being driven by {d.Adapter}. Games on this screen run on the much slower built-in graphics or pay a copy penalty. Move the cable to a port on the {s!.GpuName}.");
+                    $"Driven by {d.Adapter}, so games on it run on the built-in graphics. Move the cable to the {s!.GpuName}.");
             if (d.MaxHz > d.Hz + 1)
-                Add(Status.Warn, $"{d.Name} is at {d.Hz} Hz but supports {d.MaxHz} Hz", $"At {d.Width}×{d.Height}. Higher refresh rate makes games and the desktop smoother.",
+                Add(Status.Warn, $"{d.Name} is at {d.Hz} Hz but supports {d.MaxHz} Hz", $"At {d.Width}×{d.Height}. Higher is smoother in games and on the desktop.",
                     ($"Switch to {d.MaxHz} Hz", () => TryRefresh(d, d.MaxHz)), ("Display settings", () => Open("ms-settings:display-advanced")));
             else if (d.Hz > 0)
-                Add(Status.Good, $"{d.Name}: {d.Width}×{d.Height} at {d.Hz} Hz", d.Hz >= 100 ? "" : "That's the highest rate this screen offers at this resolution.");
+                Add(Status.Good, $"{d.Name}: {d.Width}×{d.Height} at {d.Hz} Hz", "");
         }
 
         // GPU slot
@@ -214,28 +412,28 @@ public partial class MainWindow
         {
             string gen = wc.PcieMaxGen is int mg ? $"Gen {mg}" : "";
             if (mw < 16)
-                Add(Status.Warn, $"Graphics card limited to PCIe x{mw}", "It can only run at x" + mw + " in this slot. Check it's in the top (main) slot and fully seated; some boards drop to x8 when certain M.2 slots are used.");
+                Add(Status.Warn, $"Graphics card limited to PCIe x{mw}", "Check it's in the top slot and fully seated. Some boards drop to x8 when certain M.2 slots are in use.");
             else if (cw < mw)
                 Add(Status.Warn, $"Graphics card running at x{cw} instead of x{mw}", "Reseat the card and check nothing in the BIOS limits the slot.");
             else
                 Add(Status.Good, $"Graphics card on a full x{mw} {gen} slot".Trim(),
-                    wc.GpuMaxGen is int gm && wc.PcieMaxGen is int sg && sg < gm ? $"The card supports Gen {gm}; the slot or BIOS limits it to Gen {sg}. For this card that costs very little." : "");
+                    wc.GpuMaxGen is int gm && wc.PcieMaxGen is int sg && sg < gm ? $"The card supports Gen {gm}; this slot runs Gen {sg}. Costs very little." : "");
         }
         if (wc.Rebar is bool rb)
             Add(rb ? Status.Good : Status.Info, rb ? "Resizable BAR is on" : "Resizable BAR is off",
-                rb ? "" : $"Only {wc.Bar1Mb} MB of the GPU's memory is directly visible to the CPU. Turning it on in the BIOS (with Above 4G Decoding, usually under PCI or Advanced settings) gives a few % in many games.");
+                rb ? "" : $"Only {wc.Bar1Mb} MB of VRAM is visible to the CPU. Turn on Above 4G Decoding and ReBAR in the BIOS for a few % in many games.");
 
         // Windows settings
         if (wc.Hags is bool hags)
             Add(hags ? Status.Good : Status.Info, hags ? "Hardware-accelerated GPU scheduling is on" : "Hardware-accelerated GPU scheduling is off",
                 hags ? "" : nvidia ? "DLSS Frame Generation needs it on RTX 40/50 cards. Turn it on, then restart." : "Some games and frame generation features need it. Turn it on, then restart.", ("Graphics settings", () => Open("ms-settings:display-advancedgraphics")));
-        if (wc.GameMode == false) Add(Status.Info, "Game Mode is off", "Windows Game Mode stops updates and background work from interrupting games.", ("Turn on", () => Open("ms-settings:gaming-gamemode")));
+        if (wc.GameMode == false) Add(Status.Info, "Game Mode is off", "Stops Windows Update and background work interrupting games.", ("Turn on", () => Open("ms-settings:gaming-gamemode")));
         if (wc.MemoryIntegrity == true)
-            Add(Status.Info, "Memory Integrity (Core Isolation) is on", "It protects against some malware and can cost a few percent in some games. Leaving it on is the safer choice.", ("Core isolation", () => Open("windowsdefender://coreisolation")));
-        if (wc.SecureBoot == false) Add(Status.Info, "Secure Boot is off", "Only matters if you play games whose anti-cheat needs it (for example Valorant and Battlefield 6). Then turn it on in the BIOS under Boot → Secure Boot.");
+            Add(Status.Info, "Memory Integrity (Core Isolation) is on", "Costs a few % FPS in some games. Safer left on.", ("Core isolation", () => Open("windowsdefender://coreisolation")));
+        if (wc.SecureBoot == false) Add(Status.Info, "Secure Boot is off", "Needed only for anti-cheats like Valorant and Battlefield 6: BIOS → Boot → Secure Boot.");
         else if (wc.SecureBoot == true) Add(Status.Good, "Secure Boot is on", "");
-        if (wc.Tpm == false) Add(Status.Info, "TPM is off", "Windows 11 upgrades and some anti-cheats need it. On AMD boards it's called fTPM in the BIOS, on Intel boards PTT.");
-        if (wc.ActivePlan.Contains("saver", StringComparison.OrdinalIgnoreCase)) Add(Status.Warn, $"Power plan is \"{wc.ActivePlan}\"", "That holds the CPU back. Pick Balanced or High performance.", ("Change", () => TabSettings.IsChecked = true));
+        if (wc.Tpm == false) Add(Status.Info, "TPM is off", "Needed for Windows 11 upgrades and some anti-cheats. Called fTPM on AMD boards, PTT on Intel.");
+        if (wc.ActivePlan.Contains("saver", StringComparison.OrdinalIgnoreCase)) Add(Status.Warn, $"Power plan is \"{wc.ActivePlan}\"", "Holds the CPU back. Pick Balanced or High performance.", ("Change", () => TabSettings.IsChecked = true));
 
         // Network
         if (wifi is { Connected: true } wf)
@@ -243,16 +441,16 @@ public partial class MainWindow
             bool slowBand = wf.Band.StartsWith("2.4", StringComparison.Ordinal);
             var st = wf.Signal < 35 ? Status.Warn : slowBand || wf.Signal < 50 ? Status.Info : Status.Good;
             Add(st, $"Wi-Fi: {wf.Band} {(wf.Signal is int sg2 ? $"at {sg2}% signal" : "")}".Trim(),
-                (slowBand ? "2.4 GHz is slower and more crowded. Connect to your router's 5 GHz (or 6 GHz) network if it has one. " : "")
-                + (wf.Signal < 50 ? "The signal is weak; moving the router or PC, or an antenna, helps ping spikes. " : "")
-                + "For games, an Ethernet cable is still the most stable.", ("Network page", () => TabNet.IsChecked = true));
+                (slowBand ? "2.4 GHz is slower and crowded; use the 5 or 6 GHz network. " : "")
+                + (wf.Signal < 50 ? "A weak signal causes ping spikes. " : "")
+                + "Ethernet is the most stable for games.", ("Network page", () => TabNet.IsChecked = true));
         }
-        if (vpns.Count > 0) Add(Status.Info, $"VPN connected ({string.Join(", ", vpns)})", "VPNs add ping in online games. Turn it off while playing unless you need it.");
+        if (vpns.Count > 0) Add(Status.Info, $"VPN connected ({string.Join(", ", vpns)})", "Adds ping in online games.");
 
         // Drives
         foreach (var d in s?.Drives ?? new())
         {
-            if (d.Used >= _cfg.DriveFullPct.Threshold) Add(Status.Warn, $"{d.Name} is {d.Used:0}% full", (d.FreeGb is float fr ? $"{Fmt.Gb(fr)} free. " : "") + "SSDs slow down and wear faster when nearly full. Aim for 15-20% free.", ("Storage settings", () => Open("ms-settings:storagesense")));
+            if (d.Used >= _cfg.DriveFullPct.Threshold) Add(Status.Warn, $"{d.Name} is {d.Used:0}% full", (d.FreeGb is float fr ? $"{Fmt.Gb(fr)} free. " : "") + "SSDs slow down when nearly full; keep 15–20% free.", ("Storage settings", () => Open("ms-settings:storagesense")));
             if (d.Life < 50) Add(Status.Bad, $"{d.Name} health is {d.Life:0}%", "Back up anything important on it.");
         }
 
@@ -261,48 +459,70 @@ public partial class MainWindow
             Add(Status.Bad, "Running hot right now", $"CPU {Fmt.Temp(s?.CpuTemp)}, GPU {Fmt.Temp(s?.GpuTemp)}. Check the fans spin and the case isn't blocked or dusty.");
         var hotGames = SessionStore.Load().Where(x => x.Start > DateTime.Now.AddDays(-7) && (x.GpuThermalLimitedPct >= 10 || x.CpuThermalLimitedPct >= 25)).ToList();
         if (hotGames.Count > 0)
-            Add(Status.Warn, "Held back by heat while gaming", $"In {hotGames.Count} session{(hotGames.Count == 1 ? "" : "s")} this week ({string.Join(", ", hotGames.Select(x => x.App).Distinct().Take(3))}) the CPU or GPU slowed itself down to stay cool. Better airflow or a cleaner case gives that speed back.", ("Sessions", () => TabSessions.IsChecked = true));
+            Add(Status.Warn, "Held back by heat while gaming", $"{Plural(hotGames.Count, "session")} this week ({string.Join(", ", hotGames.Select(x => x.App).Distinct().Take(3))}): the CPU or GPU throttled to stay cool. Better airflow or a dust clean gets that back.", ("Sessions", () => TabSessions.IsChecked = true));
 
         // Stability (last 7 days)
         int bsod = events.Count(e => e.Kind == EventKind.BlueScreen), whea = events.Count(e => e.Kind == EventKind.Hardware), pl = events.Count(e => e.Kind == EventKind.PowerLoss), tdr = events.Count(e => e.Kind == EventKind.DriverReset);
         if (bsod + whea + pl + tdr > 0)
             Add(bsod + whea > 0 ? Status.Bad : Status.Warn, "Crashes in the last 7 days",
-                string.Join(", ", new[] { bsod > 0 ? $"{bsod} blue screen(s)" : "", whea > 0 ? $"{whea} hardware error(s)" : "", pl > 0 ? $"{pl} sudden shutdown(s)" : "", tdr > 0 ? $"{tdr} graphics driver reset(s)" : "" }.Where(x => x.Length > 0)) + ".",
+                string.Join(", ", new[] { bsod > 0 ? Plural(bsod, "blue screen") : "", whea > 0 ? Plural(whea, "hardware error") : "", pl > 0 ? Plural(pl, "sudden shutdown") : "", tdr > 0 ? Plural(tdr, "graphics driver reset") : "" }.Where(x => x.Length > 0)) + ".",
                 ("See details", () => TabCrashes.IsChecked = true));
         else Add(Status.Good, "No crashes in the last 7 days", "");
 
         // Firmware and drivers
         if (_sys?.BiosDate is DateTime bd && (DateTime.Now - bd).TotalDays > 365)
-            Add(Status.Info, $"BIOS is {(DateTime.Now - bd).TotalDays / 365:0.#} years old", "Worth a look, not a problem: updates bring memory stability fixes and CPU microcode. If the PC is stable there's no rush. Updating resets BIOS settings.", ("Details", () => TabSystem.IsChecked = true));
+            Add(Status.Info, $"BIOS is {(DateTime.Now - bd).TotalDays / 365:0.#} years old", "Newer BIOS has memory fixes and new microcode. Updating resets BIOS settings, EXPO included.", ("Details", () => TabSystem.IsChecked = true));
         if (_sys?.GpuDriverDate is DateTime dd && (DateTime.Now - dd).TotalDays > 120)
             Add(Status.Info, $"Graphics driver is {(DateTime.Now - dd).TotalDays:0} days old", "New games often need a newer driver.", DriverLink(s?.GpuName));
-        if (SysTools.PendingReboot()) Add(Status.Info, "A restart is waiting", "Windows has installed updates that only finish after a restart.");
+        if (SysTools.PendingReboot()) Add(Status.Info, "A restart is waiting", "Updates finish installing after a restart.");
         // Security basics (the rest is in Windows Security).
         var sec = await Task.Run(SecurityInfo.Read);
         if (sec.RealTime == false && sec.AvName == "Microsoft Defender")
-            Add(Status.Warn, "Antivirus real-time protection is off", "Microsoft Defender isn't scanning files as they open. Turn it back on unless another antivirus replaces it.", ("Windows Security", () => Open("windowsdefender:")));
+            Add(Status.Warn, "Antivirus real-time protection is off", "Files aren't scanned as they open. Turn it back on unless another antivirus replaces it.", ("Windows Security", () => Open("windowsdefender:")));
         var fwOff = sec.Firewall.Where(kv => kv.Value == false).Select(kv => kv.Key).ToList();
         if (fwOff.Count > 0)
-            Add(Status.Warn, $"Windows Firewall is off ({string.Join(", ", fwOff)})", "Without the firewall, any program on the network can reach services on this PC.", ("Firewall settings", () => Open("windowsdefender://network")));
-        if (wc.Uptime.TotalDays > 14) Add(Status.Info, $"Up for {wc.Uptime.TotalDays:0} days", "A restart clears out memory leaks and finishes pending updates.");
-        if (s?.SuperIoUnsupported == true) Add(Status.Unknown, "Case and CPU fan speeds can't be read", $"The {s.SuperIoName} sensor chip on this board isn't supported by the sensor library yet.");
+            Add(Status.Warn, $"Windows Firewall is off ({string.Join(", ", fwOff)})", "Anything on the network can reach services on this PC.", ("Firewall settings", () => Open("windowsdefender://network")));
+        if (wc.Uptime.TotalDays > 14) Add(Status.Info, $"Up for {wc.Uptime.TotalDays:0} days", "A restart clears memory leaks and finishes updates.");
+        if (s?.SuperIoUnsupported == true) Add(Status.Unknown, "Case and CPU fan speeds can't be read", $"The board's {s.SuperIoName} chip isn't supported by the sensor library yet.");
 
         _checkupPage.Children.Clear();
         int fix = rows.Count(r => r.st is Status.Warn or Status.Bad), good = rows.Count(r => r.st == Status.Good);
-        var head = NewCard(_checkupPage, "", out var hb);
+        var head = NewCard(_checkupPage, "", out var hb, hero: true);
         int score = HealthScore(rows.Select(r => (r.st, r.title)));
-        int tips = rows.Count(r => r.st == Status.Info);
-        hb.Children.Add(new TextBlock { Text = (fix == 0 ? "Everything looks good" : $"{fix} thing{(fix == 1 ? "" : "s")} worth fixing") + $"   ·   health {score}/100", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = fix == 0 ? Res<Brush>("GpuAccent") : Warm });
-        Para(hb, $"{good} checks passed" + (tips > 0 ? $", {tips} suggestion{(tips == 1 ? "" : "s")} (they don't affect the score)" : "") + $". Checked {DateTime.Now:HH:mm}." + (_isAdmin ? "" : " Some checks (TPM, drive health) need admin rights.")
-            + " The score only counts real problems: crashes, heat, wrong RAM speed or refresh rate, a nearly full or worn drive, a monitor on the wrong port.");
+        int tips = rows.Count(r => r.st is Status.Info or Status.Unknown);
+        var top = new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        titleRow.Children.Add(new TextBlock { Text = fix == 0 ? "Everything looks good" : $"{fix} to fix", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = fix == 0 ? Res<Brush>("GpuAccent") : Warm, VerticalAlignment = VerticalAlignment.Center });
+        titleRow.Children.Add(HelpIcon("The score only counts real problems: crashes, heat, wrong RAM speed or refresh rate, a full or worn drive, a monitor on the wrong port. Suggestions don't lower it."));
+        top.Children.Add(titleRow);
+        var scoreText = new TextBlock { FontFamily = Res<FontFamily>("Mono"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        scoreText.Inlines.Add(new Run(score.ToString()) { FontSize = 28, Foreground = Res<Brush>("Fg") });
+        scoreText.Inlines.Add(new Run(" /100") { FontSize = 13, Foreground = Res<Brush>("Sub") });
+        Grid.SetColumn(scoreText, 1); top.Children.Add(scoreText);
+        hb.Children.Add(top);
+        var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var c in new[] { Chip($"{good} passed", Res<Brush>("GpuAccent")), tips > 0 ? Chip(Plural(tips, "suggestion"), Res<Brush>("NetDown")) : null, Chip($"Checked {DateTime.Now:HH:mm}", Res<Brush>("Sub")) })
+            if (c != null) { c.Margin = new Thickness(0, 0, 6, 0); chips.Children.Add(c); }
+        hb.Children.Add(chips);
+        if (!_isAdmin) hb.Children.Add(Lock("TPM and drive health need admin"));
         var hr = new WrapPanel(); hb.Children.Add(hr);
         Btn(hr, "Check again", BuildCheckup);
-        var list = NewCard(_checkupPage, "", out var lb);
-        foreach (var r in rows.OrderBy(r => r.st switch { Status.Bad => 0, Status.Warn => 1, Status.Info => 2, Status.Unknown => 3, _ => 4 }))
-            CheckRow(lb, r.st, r.title, r.detail, r.acts);
+        void Group(string title, IEnumerable<(Status st, string title, string detail, (string, Action)[] acts)> items, bool compact = false)
+        {
+            var list = items.ToList();
+            if (list.Count == 0) return;
+            NewCard(_checkupPage, title, out var lb);
+            foreach (var r in list) CheckRow(lb, r.st, r.title, compact ? "" : r.detail, compact ? Array.Empty<(string, Action)>() : r.acts);
+        }
+        Group("TO FIX", rows.Where(r => r.st is Status.Bad or Status.Warn).OrderBy(r => r.st == Status.Bad ? 0 : 1));
+        Group("SUGGESTIONS", rows.Where(r => r.st is Status.Info or Status.Unknown).OrderBy(r => r.st == Status.Info ? 0 : 1));
+        Group("PASSED", rows.Where(r => r.st == Status.Good), compact: true);
         _lastChecks = rows.Select(r => (r.st, r.title)).ToList();
         UpdateStatusPill();
     }
+
+    static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 
     static (string, Action) DriverLink(string? gpu)
     {
@@ -440,7 +660,7 @@ public partial class MainWindow
             foreach (var f in files.Take(10)) Stat(dmp, f.LastWriteTime.ToString("ddd d MMM yyyy, HH:mm", CultureInfo.CurrentCulture), 12.5).Text = $"{f.Name} · {Fmt.Bytes(f.Length)}";
         }
         catch { Para(dmp, "Reading the dump folder needs admin rights.", null, 12.5, 0); }
-        Para(dmp, "A dump records what the PC was doing when it blue-screened. To find the exact driver at fault, open one in Microsoft's free WinDbg and run !analyze -v; the blue-screen name above usually points the right way already.", null, 11.5, 6);
+        More(dmp, "To find the driver at fault, open a dump in Microsoft's WinDbg and run !analyze -v. The blue-screen name above usually points the right way.");
         var dr = new WrapPanel(); dmp.Children.Add(dr);
         Btn(dr, "Open dump folder", () => Open(mdir));
         Btn(dr, "Get WinDbg", () => Open("ms-windows-store://pdp/?ProductId=9PGJGD53TN86"));
@@ -488,7 +708,7 @@ public partial class MainWindow
 
 
         NewCard(wrap, "CONNECTION DROPS", out var db, 440);
-        Para(db, $"Recorded when {_cfg.PingHost} stops answering for 3 seconds or more.");
+        Desc(db, $"When {_cfg.PingHost} stops answering for 3 s or more.");
         _dropList = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         db.Children.Add(_dropList);
         var recent = _drops.Where(d => d.start > DateTime.Now.AddDays(-7)).ToList();

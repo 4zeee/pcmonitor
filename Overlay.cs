@@ -75,10 +75,11 @@ public sealed class OverlayWindow : Window
     bool _editing;
     public event Action<OverlayLayout>? Moved;
 
+    static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
     static Brush Fixed(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
     // The overlay sits over games, so it keeps its own dark palette whatever the app theme is.
     static readonly Brush Fg = Fixed("#E8EAF0"), Sub = Fixed("#8C92A3"), WarnB = Fixed("#FFB547"), BadB = Fixed("#FF5C5C"),
-        CpuC = Fixed("#8B7CFF"), GpuC = Fixed("#38D39F"), NetC = Fixed("#4CC2FF"), PingC = Fixed("#FF9F5A"), FpsC = Fixed("#FFD166");
+        CpuC = Fixed("#7C8CFF"), MemC = Fixed("#C77DFF"), EditC = Fixed("#4C8DFF"), Edge = Fixed("#22FFFFFF"), GpuC = Fixed("#38D39F"), NetC = Fixed("#4CC2FF"), PingC = Fixed("#FF9F5A"), FpsC = Fixed("#FFD166");
 
     public OverlayWindow(OverlayLayout layout)
     {
@@ -89,7 +90,7 @@ public sealed class OverlayWindow : Window
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         Title = "PC Monitor overlay";
         _panel = new StackPanel();
-        _root = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 6, 10, 6), Child = _panel };
+        _root = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Child = _panel };
         Content = _root;
         Build();
         SourceInitialized += (_, _) => SetClickThrough(true);
@@ -108,10 +109,10 @@ public sealed class OverlayWindow : Window
         _panel.Children.Clear();
         bool line = _layout.Style == "line", fpsOnly = _layout.Style == "fps";
         if (_panel is StackPanel sp) sp.Orientation = line ? Orientation.Horizontal : Orientation.Vertical;
-        _root.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Clamp(_layout.Opacity, 0, 1)), 0x10, 0x12, 0x18));
+        _root.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Clamp(_layout.Opacity, 0, 1)), 0x0A, 0x0D, 0x12));
         _root.LayoutTransform = new ScaleTransform(_layout.Scale, _layout.Scale);
-        _root.BorderBrush = _editing ? CpuC : null;
-        _root.BorderThickness = new Thickness(_editing ? 2 : 0);
+        _root.BorderBrush = _editing ? EditC : Edge;
+        _root.BorderThickness = new Thickness(_editing ? 2 : 1);
         var items = fpsOnly ? new List<string> { "fps" } : _layout.Items;
         foreach (var key in items)
         {
@@ -133,13 +134,13 @@ public sealed class OverlayWindow : Window
             var (label, color) = key switch
             {
                 "fps" => ("FPS", FpsC), "stutter" => ("STUT", FpsC), "cpu" => ("CPU", CpuC), "gpu" => ("GPU", GpuC), "limit" => ("", GpuC),
-                "vram" => ("VRAM", GpuC), "ram" => ("RAM", CpuC), "power" => ("PWR", PingC), "ping" => ("PING", PingC),
+                "vram" => ("VRAM", GpuC), "ram" => ("RAM", MemC), "power" => ("PWR", PingC), "ping" => ("PING", PingC),
                 "net" => ("NET", NetC), "gpuclock" => ("GCLK", GpuC), "cpuclock" => ("CCLK", CpuC), "hotspot" => ("HOT", GpuC), "clock" => ("", Sub), "session" => ("", Sub), "latency" => ("LAT", PingC), _ => (key.ToUpperInvariant(), Sub),
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = line ? new Thickness(0, 0, 14, 0) : new Thickness(0, 1, 0, 1) };
             if (label.Length > 0 && !fpsOnly)
                 row.Children.Add(new TextBlock { Text = label, Foreground = color, FontWeight = FontWeights.SemiBold, FontSize = 12, Width = line ? double.NaN : 42, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
-            var v = new TextBlock { Text = "--", Foreground = Fg, FontSize = fpsOnly ? 26 : 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            var v = new TextBlock { Text = "--", Foreground = Fg, FontSize = fpsOnly ? 26 : 13, FontWeight = FontWeights.SemiBold, FontFamily = Mono, VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(v);
             _vals[key] = v;
             _panel.Children.Add(row);

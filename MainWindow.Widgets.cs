@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
 using System.IO;
@@ -55,17 +55,17 @@ public partial class MainWindow
 
     void WidgetsCard(Panel host)
     {
-        NewCard(host, "DESKTOP WIDGETS", out var b);
-        Para(b, "Small always-visible strips for a second screen or a corner of the desktop. Drag to move; right-click for options. \"Above the clock\" docks a thin strip just over the taskbar's clock (Windows 11 doesn't let apps put text inside the taskbar itself).", null, 12, 0);
+        NewCard(host, "DESKTOP WIDGETS", out var b, help: "Drag a widget to move it; right-click for options. \"Above the clock\" docks a thin strip over the taskbar clock, since Windows 11 doesn't let apps draw inside the taskbar.");
+        Desc(b, "Always-on-top strips for a second screen or a corner.");
         var row = new WrapPanel(); b.Children.Add(row);
         Btn(row, _widgets.Count > 0 ? "Hide widgets" : "Show widgets", () => { SetWidgets(_widgets.Count == 0); BuildOverlayPage(); });
-        Btn(row, "Add a widget", () => { _cfg.Widgets.Add(new WidgetDef()); _cfg.Save(); SetWidgets(true); BuildOverlayPage(); });
-        Btn(row, "Add an above-the-clock strip", () => { _cfg.Widgets.Add(new WidgetDef { Style = "dock", Items = new() { "cpu", "gpu", "fps" } }); _cfg.Save(); SetWidgets(true); BuildOverlayPage(); });
+        Btn(row, "Add widget", () => { _cfg.Widgets.Add(new WidgetDef()); _cfg.Save(); SetWidgets(true); BuildOverlayPage(); });
+        Btn(row, "Add clock strip", () => { _cfg.Widgets.Add(new WidgetDef { Style = "dock", Items = new() { "cpu", "gpu", "fps" } }); _cfg.Save(); SetWidgets(true); BuildOverlayPage(); });
         int n = 0;
         foreach (var d in _cfg.Widgets.ToList())
         {
             n++;
-            var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 0) };
+            var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 0) };
             var sp = new StackPanel(); box.Child = sp; b.Children.Add(box);
             sp.Children.Add(new TextBlock { Text = $"Widget {n}", FontWeight = FontWeights.SemiBold, Foreground = Res<Brush>("Fg") });
             var st = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; sp.Children.Add(st);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -47,12 +47,12 @@ public partial class MainWindow
         // By app
         NewCard(_netPage, "BY APP (LIVE)", out var ab);
         _appIoHost = new StackPanel(); ab.Children.Add(_appIoHost);
-        if (!_isAdmin) Para(_appIoHost, "Per-app network and disk use needs admin rights (Restart as admin).", null, 12.5, 0);
+        if (!_isAdmin) _appIoHost.Children.Add(Lock("Per-app use needs admin"));
         else { if (!_testMode) _appIo.Start(); Para(_appIoHost, _appIo.Error != null ? "Couldn't start: " + _appIo.Error : "Measuring…", null, 12.5, 0); }
 
         // Speed test
         NewCard(wrap, "SPEED TEST", out var sb, 440);
-        var res = Para(sb, "Measures your internet speed against Cloudflare's speed test servers (about 20 seconds, uses ~200-500 MB).", null, 12.5, 0);
+        var res = Para(sb, "Download and upload against Cloudflare. About 20 s, uses 200–500 MB.", null, 12.5, 0);
         Btn(sb, "Run speed test", async () =>
         {
             res.Text = "Starting…"; res.Foreground = Res<Brush>("Fg");
@@ -68,7 +68,7 @@ public partial class MainWindow
 
         // Game servers
         NewCard(wrap, "PING TO GAME SERVERS", out var gb, 440);
-        Para(gb, "Add the servers you play on (an address or name), and see their ping here every few seconds.", null, 12, 0);
+        Desc(gb, "Ping the servers you play on, by address or name.");
         var list = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; gb.Children.Add(list);
         foreach (var h in _cfg.ServerHosts.ToList())
         {
@@ -205,11 +205,14 @@ public partial class MainWindow
 
     void BenchCard(Panel host)
     {
-        NewCard(host, "FPS BENCHMARK", out var b);
-        Para(b, "Record a stretch of gameplay (Ctrl+Alt+B to start and stop, even in a full-screen game) and get the average FPS, 1% and 0.1% lows. Replay the same scene after a settings or driver change, then tick two runs to compare them. " + FrameStats.LowMethod + "." + (FpsMonitor.Locate(_cfg.PresentMonPath) == null ? " Needs PresentMon (Settings → Game overlay)." : ""), null, 12.5, 0);
+        NewCard(host, "FPS BENCHMARK", out var b, help: "Replay the same scene after a settings or driver change, then tick two runs to compare. Every frame is saved as CSV in Documents → PCMonitor → Benchmarks.");
+        Desc(b, "Ctrl+Alt+B to start and stop, in game too. Tick two runs to compare.");
+        if (FpsMonitor.Locate(_cfg.PresentMonPath) == null) Btn(b, "Get PresentMon", () => OnDownloadPresentMon(this, new RoutedEventArgs()));
+        else if (!_isAdmin) b.Children.Add(Lock("FPS needs admin"));
         var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; b.Children.Add(row);
         Btn(row, _fps.Recording ? "Stop recording" : "Start recording", ToggleBenchmark);
-        Choices(row, new[] { ("Until I stop it", 0), ("30 s", 30), ("60 s", 60) }, _benchLength, v => _benchLength = v);
+        var lenHost = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) }; row.Children.Add(lenHost);
+        Choices(lenHost, new[] { ("Until I stop it", 0), ("30 s", 30), ("60 s", 60) }, _benchLength, v => _benchLength = v);
         var all = LoadBench();
         if (all.Count == 0) return;
 
@@ -219,7 +222,7 @@ public partial class MainWindow
         {
             chartHost.Children.Clear();
             var runs = _benchPicked.Select(r => (r, frames: BenchMath.LoadCsv(r.Csv))).Where(x => x.frames.Count > 1).ToList();
-            if (runs.Count == 0) { Para(chartHost, "Tick a run (or two) to see its frame times.", null, 12, 0); return; }
+            if (runs.Count == 0) { Para(chartHost, "Tick a run to see its frame times; tick two to compare.", null, 12.5, 0); return; }
             chartHost.Children.Add(BenchChart(runs.Select(x => (x.r.App + " " + x.r.When.ToString("d MMM HH:mm", CultureInfo.CurrentCulture), x.frames)).ToList()));
             if (runs.Count == 2)
             {
@@ -334,11 +337,11 @@ public partial class MainWindow
         if (!Installer.UpdateAllowed)
         {
             // Admin copy outside Program Files: starting the staged exe would hand it admin rights. Say how to update safely.
-            UpdateText.Text = $"An update (version {nu!.ToString(3)}) is ready, but this copy runs as admin outside Program Files. Close PC Monitor and start it normally (not as admin) to update, or install it to Program Files.";
+            UpdateText.Text = $"Version {nu!.ToString(3)} is ready, but this copy runs as admin outside Program Files. Start it without admin to update, or install to Program Files.";
             UpdateApplyBtn.Visibility = Visibility.Collapsed;
             return;
         }
-        UpdateText.Text = $"An update to PC Monitor is ready (version {nu!.ToString(3)}). It takes a few seconds and keeps your settings.";
+        UpdateText.Text = $"Version {nu!.ToString(3)} is ready. Takes a few seconds; settings are kept.";
     }
 
     void OnApplyUpdate(object sender, RoutedEventArgs e)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -58,7 +58,7 @@ public partial class MainWindow
 
     void DashboardSettings(Panel host)
     {
-        host.Children.Add(new TextBlock { Text = "Dashboard cards (tick to show, arrows to reorder within a row)", Style = Res<Style>("Small"), Margin = new Thickness(0, 12, 0, 4) });
+        host.Children.Add(new TextBlock { Text = "Dashboard cards", ToolTip = "Tick to show; arrows reorder within a row", Style = Res<Style>("Small"), Margin = new Thickness(0, 12, 0, 4) });
         var cards = DashCards();
         foreach (var (rowList, keys) in new[] { (_cfg.DashTop, new[] { "cpu", "gpu" }), (_cfg.DashBottom, new[] { "mem", "storage", "net", "cool" }) })
         {
@@ -94,7 +94,7 @@ public partial class MainWindow
     {
         _cfg.Compact = on; _cfg.Save();
         CompactToggle.IsChecked = on;
-        SideCol.Width = on ? new GridLength(0) : new GridLength(200);
+        SideCol.Width = on ? new GridLength(0) : new GridLength(218);
         SideBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         foreach (var chart in new FrameworkElement[] { CpuChart, GpuChart })
             if (chart.Parent is FrameworkElement holder) holder.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
@@ -347,13 +347,13 @@ public partial class MainWindow
         string ver = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
         if (!_cfg.FirstRunDone)
         {
-            var (card, body) = Notice("Welcome to PC Monitor");
+            var (card, body) = Notice("Setup");
             int missing = SetupItems().Count(i => !i.Ok);
-            Para(body, missing == 0 ? "Everything's set up: all sensors, FPS and game sessions work." : "Most readings depend on these. Each one ticks itself off once it's done:", Res<Brush>("Fg"), 13, 2);
+            Para(body, missing == 0 ? "All set: every sensor, FPS and sessions work." : $"{missing} of 4 left. Each ticks off when done.", Res<Brush>("Fg"), 13, 2);
             SetupChecklist(body);
             var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) }; body.Children.Add(row);
             Btn(row, "Run the Checkup", () => TabCheckup.IsChecked = true);
-            Btn(row, missing == 0 ? "Got it" : "Hide this (it's also in Settings)", () => { _cfg.FirstRunDone = true; _cfg.LastSeenVersion = ver; _cfg.Save(); ShowNotices(); });
+            Btn(row, "Hide", () => { _cfg.FirstRunDone = true; _cfg.LastSeenVersion = ver; _cfg.Save(); ShowNotices(); });
         }
         else if (_cfg.LastSeenVersion != ver && Changelog.Notes.TryGetValue(ver, out var notes))
         {
@@ -367,7 +367,7 @@ public partial class MainWindow
     (Border, StackPanel) Notice(string title)
     {
         var body = new StackPanel();
-        var card = new Border { Background = Res<Brush>("Card"), BorderBrush = Res<Brush>("CpuAccent"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(6, 0, 6, 8), Child = body };
+        var card = new Border { Background = Res<Brush>("Card"), BorderBrush = Res<Brush>("Accent"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(6, 0, 6, 8), Child = body };
         body.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Res<Brush>("Fg") });
         Notices.Children.Add(card);
         return (card, body);
@@ -393,7 +393,7 @@ public partial class MainWindow
                 var text = File.ReadAllText(dlg.FileName);
                 if (JsonSerializer.Deserialize<AppSettings>(text, new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals }) == null) throw new InvalidDataException();
                 AppSettings.WriteAtomic(Path.Combine(AppSettings.Dir, "settings.json"), text);
-                if (MessageBox.Show(this, "Settings imported. Restart PC Monitor now to use them?", "PC Monitor", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (MessageBox.Show(this, "Settings imported. Restart now to use them?", "PC Monitor", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                 {
                     AppSettings.SaveBlocked = true; // don't let this copy write its old settings over the imported file on exit
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--handover") { UseShellExecute = true, Verb = _isAdmin ? "runas" : "" });

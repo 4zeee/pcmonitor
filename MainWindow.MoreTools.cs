@@ -137,24 +137,25 @@ public partial class MainWindow
     void BuildStress()
     {
         _stressPage.Children.Clear();
-        NewCard(_stressPage, "", out var hb);
+        NewCard(_stressPage, "", out var hb, help: "Compare runs before and after a change: new cooler, repaste, EXPO, fan curve.", hero: true);
         bool running = _stressCts != null;
         hb.Children.Add(new TextBlock { Text = running ? (_stressKind == "cpu" ? "CPU stress test running" : "Recording") : "Stress test", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = running ? Warm : Res<Brush>("Fg") });
-        _stressLive = Para(hb, running ? "…" : "Loads the CPU fully for a few minutes and records temperatures, clocks and power, so you can compare before and after a change (new cooler, repaste, EXPO, fan curve). It stops itself if the CPU reaches 100 °C or the GPU 92 °C.", running ? Res<Brush>("Fg") : null);
+        _stressLive = Para(hb, running ? "…" : "Full CPU load; logs temperatures, clocks and power.", running ? Res<Brush>("Fg") : null);
+        if (!running) Safety(hb, "Stops at CPU 100 °C or GPU 92 °C.");
         var row = new WrapPanel(); hb.Children.Add(row);
         if (running) Btn(row, "Stop", () => StopStress("Stopped by you."));
         else
         {
             var dur = new WrapPanel(); hb.Children.Insert(2, dur);
             Choices(dur, new[] { ("1 min", 1), ("5 min", 5), ("10 min", 10), ("30 min", 30) }, _stressMinutes, v => _stressMinutes = v);
-            var cpuBtn = Btn(row, "Start CPU test", () => StartStress("cpu"));
-            if (_last?.CpuTemp == null) { cpuBtn.IsEnabled = false; Para(hb, "The CPU test needs the CPU temperature, which needs admin rights (Restart as admin).", Warm, 12); }
-            Btn(row, "Record only (run your own load)", () => StartStress("record"), "For the GPU: start a demanding game or benchmark (3DMark, FurMark, Unigine), then let this record it.");
+            var cpuBtn = Primary(Btn(row, "Start CPU test", () => StartStress("cpu")));
+            Btn(row, "Record only", () => StartStress("record"), "Records while you run your own load. For the GPU: start a game or a benchmark like 3DMark or Unigine, then press this.");
+            if (_last?.CpuTemp == null) { cpuBtn.IsEnabled = false; if (!_isAdmin) hb.Children.Add(Lock("CPU test needs admin")); }
         }
 
         var all = LoadStress();
         NewCard(_stressPage, "RESULTS", out var rb);
-        if (all.Count == 0) Para(rb, "No results yet.", null, 12.5, 0);
+        if (all.Count == 0) Para(rb, "No runs yet.", null, 12.5, 0);
         foreach (var r in all.Take(12))
         {
             var prev = all.Skip(all.IndexOf(r) + 1).FirstOrDefault(x => x.Kind == r.Kind);
@@ -165,8 +166,9 @@ public partial class MainWindow
                 + (r.CpuThermalPct >= 10 ? $", at its heat limit {r.CpuThermalPct:0}% of the time" : "")
                 + $"  ·  GPU max {Fmt.Deg(r.GpuMax)}" + (r.HotspotMax != null ? $", hot spot {Fmt.Deg(r.HotspotMax)}" : "") + $", {Fmt.Watts(r.GpuPowerAvg)}.  {r.Ended}");
         }
-        Para(_stressPage, "Memory: to check RAM is stable after turning on EXPO, use Windows Memory Diagnostic (restarts the PC and tests for ~20 minutes) or a dedicated tester such as TestMem5 or OCCT.", null, 12, 8).Margin = new Thickness(8, 8, 8, 0);
-        Btn(_stressPage, "Windows Memory Diagnostic", () => Open("mdsched.exe")).Margin = new Thickness(8, 6, 0, 0);
+        NewCard(_stressPage, "MEMORY", out var mb, help: "Windows Memory Diagnostic restarts the PC and tests for about 20 minutes. TestMem5 and OCCT are more thorough.");
+        Desc(mb, "Check RAM is stable after turning on EXPO.");
+        Btn(mb, "Windows Memory Diagnostic", () => Open("mdsched.exe"));
     }
 
     /// <summary>
@@ -191,13 +193,13 @@ public partial class MainWindow
 
     void NotificationsCard(Panel host)
     {
-        NewCard(host, "WHERE ALERTS GO", out var nb);
-        Para(nb, "Warnings appear as Windows notifications. They can also go to a Discord channel (Channel settings → Integrations → Webhooks → New webhook → Copy URL), so you see them on your phone.", null, 12.5, 0);
+        NewCard(host, "WHERE ALERTS GO", out var nb, help: "To get a webhook URL in Discord: channel settings → Integrations → Webhooks → New webhook → Copy URL.");
+        Desc(nb, "Windows notifications, plus a Discord channel if you paste a webhook.");
         var hook = new TextBox { Text = _cfg.DiscordWebhook, Margin = new Thickness(0, 8, 0, 0), ToolTip = "Discord webhook URL" };
         hook.LostFocus += (_, _) => { string v = hook.Text.Trim(); if (v.Length == 0 || v.StartsWith("https://discord.com/api/webhooks/", StringComparison.OrdinalIgnoreCase) || v.StartsWith("https://discordapp.com/api/webhooks/", StringComparison.OrdinalIgnoreCase)) { _cfg.DiscordWebhook = v; _cfg.Save(); } else hook.Text = _cfg.DiscordWebhook; };
         nb.Children.Add(hook);
-        Btn(nb, "Send a test", () => Notify("Test", "This is what a PC Monitor warning looks like.", Forms.ToolTipIcon.Info, sound: false));
-        var quiet = new CheckBox { Content = $"Quiet hours: no pop-ups or sounds from {_cfg.QuietFrom}:00 to {_cfg.QuietTo}:00 (Discord still gets them)", IsChecked = _cfg.QuietHoursOn, Margin = new Thickness(0, 12, 0, 0) };
+        Btn(nb, "Send a test", () => Notify("Test", "This is what a warning looks like.", Forms.ToolTipIcon.Info, sound: false));
+        var quiet = new CheckBox { Content = $"Quiet hours {_cfg.QuietFrom}:00–{_cfg.QuietTo}:00", IsChecked = _cfg.QuietHoursOn, Margin = new Thickness(0, 12, 0, 0), ToolTip = "No pop-ups or sounds. Discord still gets them." };
         quiet.Click += (_, _) => { _cfg.QuietHoursOn = quiet.IsChecked == true; _cfg.Save(); };
         nb.Children.Add(quiet);
 

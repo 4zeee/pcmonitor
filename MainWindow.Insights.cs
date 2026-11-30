@@ -72,7 +72,7 @@ public partial class MainWindow
         string kind = _sys.IsDdr5 ? "DDR5" : "DDR";
         if (_sys.ProfileOff == true)
         {
-            RamSpeed.Text = $"{kind}-{run} · rated {_sys.RatedMts}: EXPO/XMP is off (click for details)";
+            RamSpeed.Text = $"{kind}-{run} · rated {_sys.RatedMts} · EXPO off";
             RamSpeed.Foreground = Warm;
             RamSpeed.ToolTip = "Your RAM is running at its slow default speed. Turn on EXPO (or XMP) in the BIOS to run it at the speed it's sold at.";
         }
@@ -176,11 +176,12 @@ public partial class MainWindow
 
     void UpdateSessionsNow()
     {
-        string fpsNote = FpsMonitor.Locate(_cfg.PresentMonPath) == null ? " FPS is recorded too once PresentMon is set up (Settings → Game overlay)."
-                       : !_isAdmin ? " FPS needs admin rights." : "";
+        string fpsNote = FpsMonitor.Locate(_cfg.PresentMonPath) == null ? " No FPS until PresentMon is set up."
+                       : !_isAdmin ? " No FPS without admin." : "";
         SessionsNow.Text = !_cfg.SessionsOn ? "Recording is off."
-            : _sessions.Active ? $"Recording {_sessions.CurrentApp} for {Dur((DateTime.Now - _sessions.CurrentStart!.Value).TotalMinutes)}. The summary is saved when the game closes." + fpsNote
-            : "A session starts by itself when a game from your library (or any app using the GPU heavily) is in front for 30 seconds, and is saved when it closes (if it ran 3 minutes or more)." + fpsNote;
+            : _sessions.Active ? $"Recording {_sessions.CurrentApp} · {Dur((DateTime.Now - _sessions.CurrentStart!.Value).TotalMinutes)}" + fpsNote
+            : "Waiting for a game." + fpsNote;
+        SessionsNow.ToolTip = "A session starts when a game from your library, or any app using the GPU heavily, is in front for 30 seconds. It's saved when the game closes, if it ran 3 minutes or more.";
     }
 
     void BuildSessions()
@@ -199,7 +200,7 @@ public partial class MainWindow
         top.Children.Add(_sessionsOnCheck);
         if (_cfg.SessionIgnore.Count > 0)
         {
-            var clear = new Button { Content = $"Stop ignoring {_cfg.SessionIgnore.Count} app(s)", ToolTip = string.Join(", ", _cfg.SessionIgnore) };
+            var clear = new Button { Content = $"Stop ignoring {Plural(_cfg.SessionIgnore.Count, "app")}", ToolTip = string.Join(", ", _cfg.SessionIgnore) };
             clear.Click += (_, _) => { _cfg.SessionIgnore.Clear(); _cfg.Save(); BuildSessions(); };
             top.Children.Add(clear);
         }
@@ -211,10 +212,10 @@ public partial class MainWindow
         if (all.Count == 0)
         {
             NewCard(SessionList, "NO SESSIONS YET", out var eb);
-            Para(eb, "Play any game for 3 minutes or more and it shows up here by itself, with temperatures, power and what held the PC back.", Res<Brush>("Fg"), 13, 0);
+            Para(eb, "Play any game for 3 minutes and it appears here, with temperatures, power and what held the PC back.", Res<Brush>("Fg"), 13, 0);
             if (SetupItems().Any(i => !i.Ok && i.Name != "PawnIO driver"))
             {
-                Para(eb, "To also get FPS and lows, and to record games without opening PC Monitor first:", null, 12, 8);
+                Para(eb, "For FPS, and to record without opening the app first:", null, 12.5, 8);
                 SetupChecklist(eb, onlyMissing: true);
             }
         }
@@ -224,7 +225,7 @@ public partial class MainWindow
         var week = all.Where(x => x.Start > DateTime.Now.AddDays(-7)).ToList();
         if (week.Count > 0)
         {
-            var wk = new Border { Background = Theme.B("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) };
+            var wk = new Border { Background = Theme.B("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) };
             var wsp = new StackPanel();
             wsp.Children.Add(new TextBlock { Text = "LAST 7 DAYS", Style = Res<Style>("CardTitle") });
             double hours = week.Sum(x => x.Minutes) / 60;
@@ -259,7 +260,7 @@ public partial class MainWindow
 
     UIElement SessionCard(GameSession g, GameSession? prev)
     {
-        var card = new Border { Background = Theme.B("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+        var card = new Border { Background = Theme.B("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
         var sp = new StackPanel();
 
         var head = new Grid();
@@ -337,7 +338,7 @@ public partial class MainWindow
         foreach (var (text, brush) in notes)
             sp.Children.Add(new TextBlock { Text = text, Foreground = brush, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         if (prev != null)
-            sp.Children.Add(new TextBlock { Text = $"Compared with {prev.Start:d MMM HH:mm}." + SnapshotDiff(prev, g), Style = Res<Style>("Small"), FontSize = 11, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = $"Compared with {prev.Start:d MMM HH:mm}." + SnapshotDiff(prev, g), Style = Res<Style>("Small"), FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
 
         card.Child = sp;
         return card;

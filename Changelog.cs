@@ -22,6 +22,26 @@ public static class Changelog
 {
     public static readonly Dictionary<string, string[]> Notes = new()
     {
+        ["3.5.1"] = new[]
+        {
+            "GPU tuning and Overlay explain whatever you hover or tab to in a panel on the right.",
+            "Temperature gauges colour each segment from cool to hot, units sit smaller beside big numbers, and the History chart's readout is easier to scan.",
+        },
+        ["3.5.0"] = new[]
+        {
+            "Much less text. Each card has one line saying what it does; the rest sits behind a ? or More. Hardware safety limits stay in view.",
+            "Admin rights come up once: on Home, and as Limited in the sidebar (click it to restart as admin). Locked values show a lock instead of --.",
+            "Each metric keeps one colour everywhere, overlay and widgets included. Your accent colour is now only for the interface.",
+            "Icons in the sidebar and Checkup, clearer Checkup groups (to fix, suggestions, passed), readable contrast in every theme, larger dashboard stats.",
+        },
+        ["3.4.1"] = new[]
+        {
+            "Darker theme with sharper cards, segmented gauges and monospace numbers.",
+        },
+        ["3.4.0"] = new[]
+        {
+            "Runs on .NET 10 with the newest sensor library, which knows more recent CPUs, GPUs and boards.",
+        },
         ["3.3.0"] = new[]
         {
             "Leaner: 24 pages became 10. Sensors, Checkup and Profiles group their pages as tabs. Removed the phone view, lighting, DNS switcher, cleanup, startup apps, security page, wallpaper stats, crosshair, stats pictures, energy estimate and the game library page (games are still detected).",

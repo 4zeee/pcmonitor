@@ -18,7 +18,8 @@ public partial class MainWindow
 
     void InitOverlayPage()
     {
-        _overlayPage = AddPage(TabOverlay, BuildOverlayPage);
+        _overlayPage = AddPageWithPane(TabOverlay, BuildOverlayPage, "Overlay",
+            "Stats drawn over your games. Hover or tab to a setting to see what it does here. Changes show on the overlay straight away.");
         // One-time move of the v2 overlay settings into the layout.
         if (_cfg.Overlay.Corner == OverlayCorner.TopLeft && _cfg.OverlayCorner != OverlayCorner.TopLeft) _cfg.Overlay.Corner = _cfg.OverlayCorner;
         if (Math.Abs(_cfg.Overlay.Opacity - 0.85) < 0.01 && Math.Abs(_cfg.OverlayOpacity - 0.85) > 0.01) _cfg.Overlay.Opacity = _cfg.OverlayOpacity;
@@ -109,33 +110,28 @@ public partial class MainWindow
     void BuildOverlayPage()
     {
         _overlayPage.Children.Clear();
+        ResetDesc(_overlayPage);
+        Panel P = _overlayPage;
         var L = EditingLayout();
-        // FPS needs admin + PresentMon: say so here, where it's missed, with the button to fix it.
-        if (SetupItems().Take(3).Any(i => !i.Ok && i.Name != "PawnIO driver"))
-        {
-            NewCard(_overlayPage, "FOR FPS IN THE OVERLAY", out var fb);
-            SetupChecklist(fb, onlyMissing: true);
-        }
         void Changed() { _cfg.Save(); if (_overlay != null && ReferenceEquals(_overlay.Layout, L)) _overlay.SetLayout(L); else RebuildOverlay(); BuildOverlayPage(); }
 
         // Which layout
         NewCard(_overlayPage, "", out var hb);
         var top = new WrapPanel();
         hb.Children.Add(top);
-        var onBtn = new CheckBox { Content = "Overlay on (Ctrl+Alt+O)", IsChecked = _overlay != null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
+        var onBtn = Describe(P, new CheckBox { Content = "Overlay on", IsChecked = _overlay != null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) },
+            "Overlay on", "Ctrl+Alt+O toggles it from inside a game. It's click-through and works in borderless and windowed modes; exclusive fullscreen draws over it.");
         onBtn.Click += (_, _) => SetOverlay(onBtn.IsChecked == true);
         top.Children.Add(onBtn);
-        var layoutsHost = new WrapPanel();
+        var layoutsHost = Describe(P, new WrapPanel(), "Layouts", "Default is used for every game. A game with its own layout switches to it automatically while you play it.");
         top.Children.Add(layoutsHost);
         Choices(layoutsHost, new[] { ("Default", "") }.Concat(_cfg.GameOverlays.Keys.OrderBy(k => k).Select(k => (k, k))), _editingLayout, v => { _editingLayout = v; BuildOverlayPage(); });
-        Para(hb, _editingLayout.Length == 0
-            ? "The default layout is used for every game without its own. Give a game its own layout below and it switches automatically while you play it."
-            : $"This layout is used while {_editingLayout} is running; other games use the default.", null, 12, 6);
+        Para(hb, _editingLayout.Length == 0 ? "Used for every game without its own layout." : $"Used while {_editingLayout} runs.", null, 12.5, 6);
         var addRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         hb.Children.Add(addRow);
         var suggestions = SessionStore.Load().Select(x => x.App).Prepend(_sessions.CurrentApp ?? "").Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(8);
-        var pick = PickerBox(addRow, suggestions, "Game's program name, e.g. SlayTheSpire2");
-        Btn(addRow, "Add a layout for this game", () =>
+        var pick = Describe(P, PickerBox(addRow, suggestions, "Game's program name, e.g. SlayTheSpire2"), "Game layout", "Type or pick a game's program name, then Add game layout. It starts as a copy of the default.");
+        Btn(addRow, "Add game layout", () =>
         {
             string n = (pick.Text ?? "").Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase);
             if (n.Length == 0) return;
@@ -143,25 +139,26 @@ public partial class MainWindow
             _editingLayout = _cfg.GameOverlays.Keys.First(k => k.Equals(n, StringComparison.OrdinalIgnoreCase));
             Changed();
         });
-        if (_editingLayout.Length > 0) Btn(addRow, $"Delete {_editingLayout}'s layout", () => { _cfg.GameOverlays.Remove(_editingLayout); _editingLayout = ""; Changed(); });
+        if (_editingLayout.Length > 0) Btn(addRow, "Delete layout", () => { _cfg.GameOverlays.Remove(_editingLayout); _editingLayout = ""; Changed(); });
 
         var wrap = new WrapPanel();
         _overlayPage.Children.Add(wrap);
 
         // Look
-        NewCard(wrap, "STYLE", out var sb, 440);
+        Describe(P, NewCard(wrap, "STYLE", out var sb, 480), "Style", "List stacks one reading per line. One line runs them side by side along an edge. FPS only shows just the frame rate, large.");
         var styleHost = new WrapPanel(); sb.Children.Add(styleHost);
         Choices(styleHost, new[] { ("List", "list"), ("One line", "line"), ("FPS only", "fps") }, L.Style, v => { L.Style = v; Changed(); });
-        sb.Children.Add(new TextBlock { Text = "Size", Style = Res<Style>("Small"), Margin = new Thickness(0, 10, 0, 4) });
-        var scaleHost = new WrapPanel(); sb.Children.Add(scaleHost);
+        var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 4) };
+        sizeRow.Children.Add(new TextBlock { Text = "Size", Style = Res<Style>("Small"), VerticalAlignment = VerticalAlignment.Center });
+        sb.Children.Add(sizeRow);
+        var scaleHost = Describe(P, new WrapPanel(), "Size", "On a 4K screen, or with NVIDIA DSR / AMD VSR, everything looks smaller: try Large."); sb.Children.Add(scaleHost);
         Choices(scaleHost, new[] { ("Small", 0.85), ("Normal", 1.0), ("Large", 1.25), ("Huge", 1.6) }, new[] { 0.85, 1.0, 1.25, 1.6 }.OrderBy(x => Math.Abs(x - L.Scale)).First(), v => { L.Scale = v; Changed(); });
         sb.Children.Add(new TextBlock { Text = "Background", Style = Res<Style>("Small"), Margin = new Thickness(0, 10, 0, 4) });
-        var opHost = new WrapPanel(); sb.Children.Add(opHost);
+        var opHost = Describe(P, new WrapPanel(), "Background", "How solid the panel behind the text is. 85% stays readable over bright scenes; None is just text with a shadow."); sb.Children.Add(opHost);
         Choices(opHost, new[] { ("None", 0.0), ("50%", 0.5), ("85%", 0.85), ("Solid", 1.0) }, new[] { 0.0, 0.5, 0.85, 1.0 }.OrderBy(x => Math.Abs(x - L.Opacity)).First(), v => { L.Opacity = v; Changed(); });
-        Para(sb, "On a 4K screen, or a desktop running above the monitor's own resolution (NVIDIA DSR / AMD VSR), everything looks smaller: Large suits that.", null, 11.5, 8);
 
         // Position
-        NewCard(wrap, "POSITION", out var pb, 440);
+        Describe(P, NewCard(wrap, "POSITION", out var pb, 480), "Position", "Pick a corner, or Custom and drag it anywhere. Saved as a share of the screen, so it stays put when the resolution changes.");
         var cornerHost = new WrapPanel(); pb.Children.Add(cornerHost);
         Choices(cornerHost, new[] { ("Top left", (OverlayCorner?)OverlayCorner.TopLeft), ("Top right", OverlayCorner.TopRight), ("Bottom left", OverlayCorner.BottomLeft), ("Bottom right", OverlayCorner.BottomRight), ("Custom", null) },
             L.Free ? null : L.Corner, v => { if (v is OverlayCorner c) { L.Corner = c; L.Free = false; } else L.Free = true; Changed(); });
@@ -183,11 +180,12 @@ public partial class MainWindow
             if (!_overlayDragging) _cfg.Save();
             BuildOverlayPage();
         });
-        Para(pb, _overlayDragging ? "The overlay has a purple outline: drag it with the mouse, then press Done moving." : "Positions are saved as a share of the screen, so they survive resolution changes.", _overlayDragging ? Res<Brush>("CpuAccent") : null, 12, 6);
+        if (_overlayDragging) Para(pb, "Drag the outlined overlay, then press Done moving.", Res<Brush>("Accent"), 12.5, 6);
 
         // Items
-        NewCard(wrap, "WHAT TO SHOW", out var ib, 440);
-        if (L.Style == "fps") Para(ib, "FPS only style shows just the frame rate.", null, 12, 0);
+        Describe(P, NewCard(wrap, "WHAT TO SHOW", out var ib, 480), "What to show", "Tick the readings you want; the arrows change their order. FPS, frame times and stutters need PresentMon and admin rights.");
+        if (L.Style == "fps") Para(ib, "This style shows only FPS.", null, 12.5, 0);
+        bool pmReady = FpsMonitor.Locate(_cfg.PresentMonPath, _isAdmin) != null;
         var ordered = L.Items.Concat(OverlayLogic.Catalog.Select(c => c.key).Where(k => !L.Items.Contains(k))).ToList();
         foreach (var key in ordered)
         {
@@ -209,21 +207,24 @@ public partial class MainWindow
                 Grid.SetColumn(arrows, 1); g.Children.Add(arrows);
             }
             ib.Children.Add(g);
+            if (key == "fps" && !_isAdmin) ib.Children.Add(Lock("FPS needs admin"));
+            else if (key == "fps" && !pmReady) Btn(ib, "Get PresentMon for FPS", () => OnDownloadPresentMon(this, new RoutedEventArgs())).Margin = new Thickness(24, 2, 0, 4);
         }
 
         // Smart
-        NewCard(wrap, "TARGETS AND AUTO-HIDE", out var tb, 440);
+        Describe(P, NewCard(wrap, "TARGETS AND AUTO-HIDE", out var tb, 480), "Targets and auto-hide", "An FPS target colours the counter so drops stand out. Auto-hide keeps the overlay out of the way until something needs a look.");
         var tr = new WrapPanel();
         tr.Children.Add(new TextBlock { Text = "FPS target ", Style = Res<Style>("Small"), VerticalAlignment = VerticalAlignment.Center });
-        var target = new TextBox { Text = L.FpsTarget > 0 ? L.FpsTarget.ToString(CultureInfo.InvariantCulture) : "", Width = 60 };
+        var target = Describe(P, new TextBox { Text = L.FpsTarget > 0 ? L.FpsTarget.ToString(CultureInfo.InvariantCulture) : "", Width = 60 }, "FPS target",
+            "Orange below the target, red below 75% of it. Your monitor's refresh rate, or a few FPS under it, is a good target. Empty for no colours.");
         target.LostFocus += (_, _) => { L.FpsTarget = int.TryParse(target.Text, out int v) ? Math.Clamp(v, 0, 1000) : 0; Changed(); };
         tr.Children.Add(target);
         tb.Children.Add(tr);
-        Para(tb, "FPS turns orange below the target and red below 75% of it. Leave empty for no colours." + (MaxRefresh() is int hz ? $" Your main monitor does {hz} Hz." : ""), null, 12, 4);
-        var ah = new CheckBox { Content = "Auto-hide: only show the overlay when something needs attention", IsChecked = L.AutoHide, Margin = new Thickness(0, 10, 0, 0) };
+        Para(tb, "Orange below target, red below 75%. Empty for no colours." + (MaxRefresh() is int hz ? $" Monitor: {hz} Hz." : ""), null, 12.5, 4);
+        var ah = Describe(P, new CheckBox { Content = "Auto-hide until something needs attention", IsChecked = L.AutoHide, Margin = new Thickness(0, 10, 0, 0) }, "Auto-hide",
+            "Shows the overlay when the CPU or GPU runs hot, FPS drops under target, ping passes 80 ms or drops packets, the game stutters 5+ times a minute, or VRAM is nearly full.");
         ah.Click += (_, _) => { L.AutoHide = ah.IsChecked == true; Changed(); };
         tb.Children.Add(ah);
-        Para(tb, "It appears when the CPU or GPU runs hot, FPS drops under the target, ping goes over 80 ms or loses packets, the game stutters 5+ times a minute, or VRAM is nearly full.", null, 11.5, 4);
 
         WidgetsCard(_overlayPage);
     }

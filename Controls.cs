@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
@@ -14,6 +14,12 @@ public sealed class RingGauge : FrameworkElement
     protected override AutomationPeer OnCreateAutomationPeer() => new NamedPeer(this, () => $"{Caption} gauge: {Text}");
 
     public static readonly DependencyProperty ValueProperty = Reg(nameof(Value), 0.0);
+    /// <summary>A short line under the value, e.g. "needs admin" when a reading is locked.</summary>
+    public static readonly DependencyProperty NoteProperty = Reg(nameof(Note), "");
+    /// <summary>For temperatures: segments are coloured cool → warm → hot by where they sit on the scale. 0 = one colour (RingBrush).</summary>
+    public static readonly DependencyProperty RampWarmProperty = Reg(nameof(RampWarm), 0.0);
+    public static readonly DependencyProperty RampHotProperty = Reg(nameof(RampHot), 0.0);
+    public static readonly DependencyProperty NoteBrushProperty = Reg<Brush>(nameof(NoteBrush), Brushes.Orange);
     public static readonly DependencyProperty MaximumProperty = Reg(nameof(Maximum), 100.0);
     public static readonly DependencyProperty TextProperty = Reg(nameof(Text), "--");
     public static readonly DependencyProperty CaptionProperty = Reg(nameof(Caption), "");
@@ -26,6 +32,26 @@ public sealed class RingGauge : FrameworkElement
         DependencyProperty.Register(name, typeof(T), typeof(RingGauge), new FrameworkPropertyMetadata(def, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
+    public string Note { get => (string)GetValue(NoteProperty); set => SetValue(NoteProperty, value); }
+    public double RampWarm { get => (double)GetValue(RampWarmProperty); set => SetValue(RampWarmProperty, value); }
+    public double RampHot { get => (double)GetValue(RampHotProperty); set => SetValue(RampHotProperty, value); }
+
+    Color RampColor(double v)
+    {
+        Color cool = Theme.C("Cool"), warn = Theme.C("Warn"), hot = Theme.C("Hot");
+        double warm = RampWarm > 0 ? RampWarm : RampHot * 0.85;
+        if (v <= warm * 0.8) return cool;
+        if (v <= warm) return Mix(cool, warn, (v - warm * 0.8) / (warm * 0.2));
+        if (v <= RampHot) return Mix(warn, hot, (v - warm) / Math.Max(1, RampHot - warm));
+        return hot;
+    }
+
+    static Color Mix(Color a, Color b, double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
+    }
+    public Brush NoteBrush { get => (Brush)GetValue(NoteBrushProperty); set => SetValue(NoteBrushProperty, value); }
     public double Maximum { get => (double)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
     public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
     public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }
@@ -38,35 +64,66 @@ public sealed class RingGauge : FrameworkElement
     public RingGauge() { TrackBrush = Theme.B("Track"); Foreground = Theme.B("Fg"); CaptionBrush = Theme.B("Sub"); }
 
     const double Start = 135, Sweep = 270;
+    static readonly FontFamily MonoFace = new("Cascadia Mono, Consolas");
 
     protected override void OnRender(DrawingContext dc)
     {
         double size = Math.Min(ActualWidth, ActualHeight);
         if (size < 10) return;
-        double thick = Math.Max(4, size * 0.085);
-        double r = size / 2 - thick / 2 - 1;
+        double thick = Math.Max(4, size * 0.08);
+        double r = size / 2 - thick / 2 - size * 0.06;
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
 
-        var track = new Pen(TrackBrush, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        Arc(dc, c, r, Start, Sweep, track);
-
-        double frac = Maximum <= 0 ? 0 : Math.Clamp(Value / Maximum, 0, 1);
-        if (frac > 0.002)
+        // Segmented ring, drawn one segment at a time so each lit segment can take its own colour.
+        const int segments = 36;
+        double segAngle = Sweep / segments;
+        bool unknown = string.IsNullOrEmpty(Text) || Text == "--";
+        if (unknown) dc.PushOpacity(0.5);
+        double frac = unknown || Maximum <= 0 ? 0 : Math.Clamp(Value / Maximum, 0, 1);
+        int lit = frac <= 0.002 ? 0 : Math.Max(1, (int)Math.Round(frac * segments));
+        var track = new Pen(TrackBrush, thick);
+        for (int i = 0; i < segments; i++)
         {
-            var pen = new Pen(RingBrush, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            Arc(dc, c, r, Start, Sweep * frac, pen);
+            Pen pen = track;
+            if (i < lit)
+            {
+                var col = RampHot > 0 ? RampColor(Maximum * (i + 0.5) / segments) : (RingBrush as SolidColorBrush)?.Color ?? Colors.DeepSkyBlue;
+                if (i == lit - 1) col = Mix(col, Colors.White, 0.22); // the newest segment reads as the needle
+                var b = new SolidColorBrush(col); b.Freeze();
+                pen = new Pen(b, thick);
+            }
+            Arc(dc, c, r, Start + i * segAngle, segAngle * 0.7, pen);
         }
 
+        // Outer scale: a tick every 10 %, longer at 0, 50 and 100 %.
+        double outer = r + thick / 2 + size * 0.02;
+        var tickPen = new Pen(CaptionBrush, Math.Max(1, size * 0.006)) { };
+        for (int i = 0; i <= 10; i++)
+        {
+            double deg = Start + Sweep * i / 10;
+            double len = i % 5 == 0 ? size * 0.035 : size * 0.018;
+            dc.PushOpacity(i % 5 == 0 ? 0.7 : 0.25);
+            dc.DrawLine(tickPen, P(c, outer, deg), P(c, outer + len, deg));
+            dc.Pop();
+        }
+
+        if (unknown) dc.Pop();
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-        var big = new FormattedText(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size * 0.24, Foreground, dip);
+        var face = new Typeface(MonoFace, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        var big = new FormattedText(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size * 0.2, unknown ? CaptionBrush : Foreground, dip);
         dc.DrawText(big, new Point(c.X - big.Width / 2, c.Y - big.Height / 2 - size * 0.03));
 
         if (!string.IsNullOrEmpty(Caption))
         {
-            var capFace = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            var capFace = new Typeface(MonoFace, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
             var cap = new FormattedText(Caption, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, capFace, Math.Max(10, size * 0.085), CaptionBrush, dip);
             dc.DrawText(cap, new Point(c.X - cap.Width / 2, c.Y + size * 0.30));
+        }
+        if (!string.IsNullOrEmpty(Note) && size >= 110)
+        {
+            var noteFace = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+            var note = new FormattedText(Note, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, noteFace, Math.Max(10.5, size * 0.07), NoteBrush, dip);
+            dc.DrawText(note, new Point(c.X - note.Width / 2, c.Y + size * 0.12));
         }
     }
 
@@ -138,7 +195,7 @@ public sealed class Sparkline : FrameworkElement
         double w = ActualWidth, h = ActualHeight;
         if (w < 4 || h < 4) return;
 
-        var gridPen = new Pen(GridBrush, 1);
+        var gridPen = new Pen(GridBrush, 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
         for (int i = 1; i <= 3; i++)
         {
             double y = Math.Round(h * i / 4) + 0.5;
@@ -188,11 +245,13 @@ public sealed class Sparkline : FrameworkElement
                     ctx.LineTo(new Point(pts[^1].X, h), true, true);
                 }
                 area.Freeze();
-                var fill = new LinearGradientBrush(Color.FromArgb(0x55, sb.Color.R, sb.Color.G, sb.Color.B),
+                var fill = new LinearGradientBrush(Color.FromArgb(0x40, sb.Color.R, sb.Color.G, sb.Color.B),
                                                    Color.FromArgb(0x00, sb.Color.R, sb.Color.G, sb.Color.B), 90);
                 dc.DrawGeometry(fill, null, area);
             }
-            dc.DrawGeometry(null, new Pen(s.Stroke, 1.6) { LineJoin = PenLineJoin.Round }, line);
+            dc.DrawGeometry(null, new Pen(s.Stroke, s.Fill ? 1.75 : 1.25) { LineJoin = PenLineJoin.Round }, line);
+            // Live head: a dot on the newest reading.
+            dc.DrawEllipse(s.Stroke, null, pts[^1], 2.5, 2.5);
         }
     }
 }
@@ -238,17 +297,19 @@ public sealed class HistoryChart : FrameworkElement
         double pw = w - Left - Right, ph = h - Top - Bottom;
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var face = new Typeface("Segoe UI");
-        FormattedText T(string s, Brush? b = null, double size = 11) =>
-            new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, b ?? TextBrush, dip);
+        var mono = new Typeface(Theme.Mono, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        var monoBold = new Typeface(Theme.Mono, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        FormattedText T(string s, Brush? b = null, double size = 11, Typeface? tf = null) =>
+            new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, tf ?? face, size, b ?? TextBrush, dip);
 
         double max = FixedMax ?? Math.Max(1, Lines.SelectMany(l => l.Points).Select(p => p.v).DefaultIfEmpty(0).Max() * 1.1);
         max = NiceCeil(max);
-        var gridPen = new Pen(GridBrush, 1);
+        var gridPen = new Pen(GridBrush, 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
         for (int i = 0; i <= 4; i++)
         {
             double y = Math.Round(Top + ph * i / 4) + 0.5;
             dc.DrawLine(gridPen, new Point(Left, y), new Point(w - Right, y));
-            var lbl = T(Fmt0(max * (4 - i) / 4));
+            var lbl = T(Fmt0(max * (4 - i) / 4), null, 11, mono);
             dc.DrawText(lbl, new Point(Left - 6 - lbl.Width, y - lbl.Height / 2));
         }
 
@@ -305,15 +366,18 @@ public sealed class HistoryChart : FrameworkElement
                 if (l.Points.Count == 0) continue;
                 var near = Nearest(l.Points, t);
                 if (Math.Abs((near.t - t).TotalSeconds) > gap.TotalSeconds) continue;
-                rows.Add(T($"{l.Name}  {near.v:0.#}{l.Unit}", new SolidColorBrush(l.Color), 11.5));
+                rows.Add(T($"{l.Name}  {near.v:0.#}{l.Unit}", new SolidColorBrush(l.Color), 11.5, monoBold));
                 dc.DrawEllipse(new SolidColorBrush(l.Color), null, new Point(X(near.t), Y(near.v)), 3, 3);
             }
-            double bw = rows.Max(r => r.Width) + 16, bh = rows.Sum(r => r.Height) + 10;
+            double bw = rows.Max(r => r.Width) + 20, bh = rows.Sum(r => r.Height) + 14 + 2;
             double bx = hx + 12 + bw > w ? hx - 12 - bw : hx + 12;
-            dc.DrawRoundedRectangle(Theme.B("TipBg"), new Pen(Theme.B("ControlBorder"), 1),
-                                    new Rect(bx, Top + 4, bw, bh), 6, 6);
-            double yy = Top + 9;
-            foreach (var r in rows) { dc.DrawText(r, new Point(bx + 8, yy)); yy += r.Height; }
+            dc.DrawRoundedRectangle(Theme.B("TipBg"), new Pen(Theme.B("CardBorder"), 1), new Rect(bx, Top + 4, bw, bh), 4, 4);
+            double yy = Top + 11;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                dc.DrawText(rows[i], new Point(bx + 10, yy));
+                yy += rows[i].Height + (i == 0 ? 2 : 0); // a little air under the time
+            }
         }
     }
 
@@ -344,6 +408,14 @@ public sealed class HistoryChart : FrameworkElement
 /// Screen readers see custom-drawn controls as nothing at all; this peer gives them a name (for example
 /// "CPU temperature gauge: 58°") so Narrator and NVDA can read the dashboard.
 /// </summary>
+/// <summary>The Segoe Fluent Icons glyph shown before a sidebar entry.</summary>
+public static class NavIcon
+{
+    public static readonly DependencyProperty GlyphProperty = DependencyProperty.RegisterAttached("Glyph", typeof(string), typeof(NavIcon), new PropertyMetadata(""));
+    public static string GetGlyph(DependencyObject o) => (string)o.GetValue(GlyphProperty);
+    public static void SetGlyph(DependencyObject o, string v) => o.SetValue(GlyphProperty, v);
+}
+
 public sealed class NamedPeer : FrameworkElementAutomationPeer
 {
     readonly Func<string> _name;

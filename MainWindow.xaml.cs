@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -62,10 +62,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SideStatus.Text = _isAdmin ? "All sensors" : "Limited · restart as admin";
+        SideStatusBtn.ToolTip = _isAdmin ? $"Running as admin: every sensor is available. Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}."
+            : "Without admin rights: no CPU temperature, fans, per-core data, drive health or FPS. Click to restart as admin.";
+        if (!_isAdmin) LiveDot.Fill = Theme.B("Warn");
 
         _cpuClock = Stat(CpuStats, "Clock");
         _cpuPower = Stat(CpuStats, "Package power");
         _cpuCcd = Stat(CpuStats, "CCD1");
+        if (!_isAdmin) { CpuTempGauge.Note = "needs admin"; CpuTempGauge.NoteBrush = Theme.B("Warn"); }
 
         // One labelled row: a sixth row would make the stats column shrink to fit the gauges' height.
         _gpuClock = Stat(GpuStats, "Core / mem");
@@ -86,7 +91,7 @@ public partial class MainWindow : Window
 
         CpuChart.FixedMax = 100; CpuChart.AddSeries(TempLine, false); CpuChart.AddSeries(Res<SolidColorBrush>("CpuAccent").Color);
         GpuChart.FixedMax = 100; GpuChart.AddSeries(TempLine, false); GpuChart.AddSeries(Res<SolidColorBrush>("GpuAccent").Color);
-        RamChart.FixedMax = 100; RamChart.AddSeries(Res<SolidColorBrush>("CpuAccent").Color);
+        RamChart.FixedMax = 100; RamChart.AddSeries(Res<SolidColorBrush>("Mem").Color);
         NetChart.MinRange = 64 * 1024; NetChart.AddSeries(Res<SolidColorBrush>("NetDown").Color); NetChart.AddSeries(Res<SolidColorBrush>("NetUp").Color, false);
 
         SensorList.ItemsSource = _rows;
@@ -168,7 +173,7 @@ public partial class MainWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(new TextBlock { Text = label, Foreground = Res<Brush>("Sub"), FontSize = labelSize, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0), ToolTip = label });
-        var v = new TextBlock { Text = "--", Foreground = Res<Brush>("Fg"), FontSize = labelSize + 0.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right };
+        var v = new TextBlock { Text = "--", Foreground = Res<Brush>("Fg"), FontSize = labelSize, FontFamily = Res<FontFamily>("Mono"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right };
         Grid.SetColumn(v, 1);
         g.Children.Add(v);
         panel.Children.Add(g);
@@ -221,7 +226,7 @@ public partial class MainWindow : Window
             rb.Checked += (_, _) => pick(v);
             strip.Children.Add(rb);
         }
-        host.Children.Add(new Border { Background = Theme.B("Inset"), CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = strip, Margin = new Thickness(0, 0, 0, 4) });
+        host.Children.Add(new Border { Background = Theme.B("Inset"), CornerRadius = new CornerRadius(5), Padding = new Thickness(3), Child = strip, Margin = new Thickness(0, 0, 0, 4) });
     }
 
     // ------------------------------------------------------------------ apply
@@ -283,7 +288,7 @@ public partial class MainWindow : Window
         CpuName.Text = s.CpuName;
         Animate(CpuTempGauge, s.CpuTemp ?? 0);
         CpuTempGauge.Text = Deg(s.CpuTemp);
-        CpuTempGauge.RingBrush = TempBrush(s.CpuTemp, CpuWarm, CpuHot);
+        CpuTempGauge.RampWarm = CpuWarm; CpuTempGauge.RampHot = CpuHot;
         Animate(CpuLoadGauge, s.CpuLoad ?? 0);
         CpuLoadGauge.Text = Fmt.Pct(s.CpuLoad);
         _cpuClock.Text = Fmt.Ghz(s.CpuClock);
@@ -295,7 +300,7 @@ public partial class MainWindow : Window
         GpuName.Text = s.GpuName;
         Animate(GpuTempGauge, s.GpuTemp ?? 0);
         GpuTempGauge.Text = Deg(s.GpuTemp);
-        GpuTempGauge.RingBrush = TempBrush(s.GpuTemp, GpuWarm, GpuHot);
+        GpuTempGauge.RampWarm = GpuWarm; GpuTempGauge.RampHot = GpuHot;
         Animate(GpuLoadGauge, s.GpuLoad ?? 0);
         GpuLoadGauge.Text = Fmt.Pct(s.GpuLoad);
         _gpuClock.Text = s.GpuClock is float gc && s.GpuMemClock is float mc ? $"{gc:N0} / {mc:N0} MHz" : Fmt.Mhz(s.GpuClock);
@@ -310,7 +315,7 @@ public partial class MainWindow : Window
         // Memory
         if (s.RamUsed is float used && s.RamAvail is float avail)
         {
-            RamText.Text = $"{used:0.0} / {used + avail:0} GB";
+            SetValue(RamText, $"{used:0.0} / {used + avail:0}", "GB");
             RamSub.Text = $"{Fmt.Pct(s.RamLoad)} in use · {avail:0.0} GB free";
             SetBar(RamBar, used / (used + avail));
         }
@@ -323,8 +328,8 @@ public partial class MainWindow : Window
 
         // Network
         NetName.Text = s.NetName;
-        NetDown.Text = Fmt.Rate(s.NetDown);
-        NetUp.Text = Fmt.Rate(s.NetUp);
+        SetValue(NetDown, Fmt.Rate(s.NetDown));
+        SetValue(NetUp, Fmt.Rate(s.NetUp));
         NetChart.Refresh();
 
         ApplyDrives(s);
@@ -357,7 +362,7 @@ public partial class MainWindow : Window
         if (s.Drives.Count == 0)
         {
             if (DriveList.Children.Count == 0)
-                DriveList.Children.Add(new TextBlock { Text = "Drive sensors need admin rights.", Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
+                DriveList.Children.Add(new TextBlock { Text = "Drive health needs admin.", Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
             return;
         }
         if (_drives.Count != s.Drives.Count)
@@ -414,7 +419,7 @@ public partial class MainWindow : Window
             if (s.Fans.Count == 0)
             {
                 string why = !_hasPawnIO ? "Fan speeds need the PawnIO driver."
-                           : !_isAdmin ? "Fan speeds and board temperatures need admin rights."
+                           : !_isAdmin ? "Fans and board temperatures need admin."
                            : s.SuperIoUnsupported
                                ? $"Fan speeds can't be read: the {s.SuperIoName} sensor chip on this board isn't supported by LibreHardwareMonitor yet."
                                : "No readable fan sensors found.";
@@ -435,23 +440,28 @@ public partial class MainWindow : Window
         Margin = new Thickness(0, CoolingList.Children.Count == 0 ? 0 : 10, 0, 2), FontSize = 10,
     };
 
+    int _sensorsBuiltFor = -1;
+
     void ApplyAllSensors(Snapshot s)
     {
-        if (_rowById.Count != s.All.Count)
+        if (_sensorsBuiltFor != s.All.Count)
         {
+            _sensorsBuiltFor = s.All.Count;
             _rows.Clear();
             _rowById.Clear();
-            string? lastHw = null;
-            foreach (var r in s.All)
+            // Without admin many sensors exist but never report: fold each device's empty rows into one line instead of a wall of "--".
+            foreach (var hw in s.All.GroupBy(r => r.Hardware))
             {
-                if (r.Hardware != lastHw)
+                _rows.Add(new SensorRow { IsHeader = true, Name = hw.Key });
+                int locked = 0;
+                foreach (var r in hw)
                 {
-                    _rows.Add(new SensorRow { IsHeader = true, Name = r.Hardware });
-                    lastHw = r.Hardware;
+                    if (!_isAdmin && !r.IsNote && r.Value == null) { locked++; continue; }
+                    var row = new SensorRow { Id = r.Id, Hardware = r.Hardware, Name = r.Name, Type = r.IsNote ? "" : r.Type.ToString() };
+                    _rows.Add(row);
+                    _rowById[r.Id] = row;
                 }
-                var row = new SensorRow { Id = r.Id, Hardware = r.Hardware, Name = r.Name, Type = r.IsNote ? "" : r.Type.ToString() };
-                _rows.Add(row);
-                _rowById[r.Id] = row;
+                if (locked > 0) _rows.Add(new SensorRow { Name = $"{locked} more reading{(locked == 1 ? "" : "s")} need admin", Type = "" });
             }
         }
         foreach (var r in s.All)
@@ -528,7 +538,7 @@ public partial class MainWindow : Window
     {
         if (s.Cores.Count == 0)
         {
-            CoresSummary.Text = _isAdmin ? "No per-core sensors found." : "Per-core clocks and temperatures need admin rights (Restart as admin).";
+            CoresSummary.Text = _isAdmin ? "No per-core sensors found." : "Per-core clocks and temperatures need admin. Click Limited in the sidebar to restart as admin.";
             if (CoresPanel.Children.Count > 0) { CoresPanel.Children.Clear(); _coresKey = null; }
             return;
         }
@@ -554,7 +564,7 @@ public partial class MainWindow : Window
                     wrap = new WrapPanel();
                     CoresPanel.Children.Add(wrap);
                 }
-                var tile = new Border { Background = Theme.B("Inset"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 8, 8), Width = 150 };
+                var tile = new Border { Background = Theme.B("Inset"), CornerRadius = new CornerRadius(5), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 8, 8), Width = 150 };
                 var sp = new StackPanel();
                 sp.Children.Add(new TextBlock { Text = $"Core {s.Cores[i].Index}", Style = Res<Style>("Small"), FontSize = 11 });
                 var load = new TextBlock { Style = Res<Style>("Big"), FontSize = 20 };
@@ -626,11 +636,11 @@ public partial class MainWindow : Window
         DriveCards.Children.Clear();
         if (s.Drives.Count == 0)
         {
-            DrivesNote.Text = _isAdmin ? "No drives found." : "Drive health (SMART) needs admin rights. Use Restart as admin.";
+            DrivesNote.Text = _isAdmin ? "No drives found." : "Drive health needs admin. Click Limited in the sidebar to restart as admin.";
             return;
         }
-        DrivesNote.Text = (_isAdmin ? "" : "Health, wear, hours and data written need admin rights (Restart as admin); without them only capacity is shown. ")
-            + "Health and wear come from each drive's SMART data. \"Life\" is the drive's own estimate; NVMe drives count wear as Percentage used (100% = rated endurance reached, the drive usually keeps working).";
+        DrivesNote.Text = _isAdmin ? "" : "Only capacity without admin. Health, wear and hours need admin.";
+        DrivesNote.ToolTip = "From each drive's SMART data. Life is the drive's own estimate. NVMe \"percentage used\" hits 100% at rated endurance; the drive usually keeps working.";
         foreach (var d in s.Drives)
         {
             var card = new Border { Style = Res<Style>("CardStyle"), Width = 370 };
@@ -714,10 +724,11 @@ public partial class MainWindow : Window
             var tl = TrendLines(from);
             var ch = HistoryChartCtl;
             ch.Lines.Clear(); ch.Lines.AddRange(tl.Where(l => l.Points.Count > 0)); ch.From = from; ch.To = to; ch.FixedMax = 100;
-            ch.EmptyText = "Daily averages build up from today: come back in a few days. They're kept forever (a few KB).";
+            ch.EmptyText = "One point a day, starting today. Check back in a few days.";
             ch.Refresh();
             HistoryStats.Children.Clear();
-            HistoryStats.Children.Add(new TextBlock { Text = "One point per day, always at the same load (GPU at full power, CPU over 80%, CPU idle), so days compare fairly. A slow climb over weeks means dust or ageing thermal paste.", Style = Res<Style>("Small"), VerticalAlignment = VerticalAlignment.Center });
+            HistoryStats.Children.Add(new TextBlock { Text = "Daily temperature at the same load. A slow climb means dust or old paste.", Style = Res<Style>("Small"), VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Measured only at matching loads (GPU at full power, CPU over 80%, CPU idle), so days compare fairly." });
             return;
         }
         var built = await Task.Run(() =>
@@ -737,7 +748,7 @@ public partial class MainWindow : Window
         chart.Lines.AddRange(built.Where(l => l.Points.Count > 0));
         chart.From = from; chart.To = to;
         chart.FixedMax = _historyMetric is "temp" or "load" ? 100 : null;
-        chart.EmptyText = _cfg.HistoryEnabled ? "No history for this range yet. It fills in while PC Monitor runs (it keeps running in the tray)." : "History is turned off in Settings.";
+        chart.EmptyText = _cfg.HistoryEnabled ? "No history for this range yet. It fills in while the app runs, in the tray too." : "History is turned off in Settings.";
         chart.Refresh();
 
         HistoryStats.Children.Clear();
@@ -777,6 +788,9 @@ public partial class MainWindow : Window
             UpdateNav(picked);
         }
         Notices.Visibility = TabDash.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        // The hardware line belongs to Home; on other pages it only crowds the header buttons.
+        SubTitle.Visibility = TabDash.IsChecked == true || SubTitle.Text.StartsWith("Sensor error", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBanner();
         foreach (var (nav, view, show) in _pages)
         {
             bool on = nav.IsChecked == true;
@@ -799,16 +813,28 @@ public partial class MainWindow : Window
         if (TabSettings.IsChecked == true) { BuildPlans(); UpdateFpsStatus(); RefreshSetupViews(); }
     }
 
+    /// <summary>
+    /// Missing driver or admin rights: said once, on Home. Other pages show a lock on the values it affects,
+    /// and the sidebar status stays amber until it's fixed.
+    /// </summary>
     void UpdateBanner()
     {
         var parts = new List<string>();
         if (!_hasPawnIO)
-            parts.Add("The PawnIO driver isn't installed, so CPU temperature, clocks, power and fan speeds can't be read. Install it from pawnio.eu or run:  winget install namazso.PawnIO");
-        if (!_isAdmin)
-            parts.Add("Running without admin rights: CPU temperature, fans, per-core data and drive health are hidden.");
-        Banner.Visibility = parts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            parts.Add("PawnIO driver missing: no CPU temperature, clocks, power or fans.  winget install namazso.PawnIO");
+        if (!_isAdmin && !_cfg.AdminBannerHidden)
+            parts.Add("Not running as admin: no CPU temperature, fans, per-core data, drive health or FPS.");
+        Banner.Visibility = parts.Count > 0 && TabDash.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         BannerText.Text = string.Join("\n", parts);
         ElevateBtn.Visibility = _isAdmin ? Visibility.Collapsed : Visibility.Visible;
+        BannerClose.Visibility = _hasPawnIO ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void OnBannerClose(object sender, RoutedEventArgs e) { _cfg.AdminBannerHidden = true; _cfg.Save(); UpdateBanner(); }
+
+    void OnSideStatus(object sender, RoutedEventArgs e)
+    {
+        if (!_isAdmin) OnElevate(sender, e);
     }
 
     void OnElevate(object sender, RoutedEventArgs e)
@@ -861,17 +887,19 @@ public partial class MainWindow : Window
         _sustainBox = new TextBox { Width = 50, Text = _cfg.SustainSeconds.ToString(CultureInfo.InvariantCulture) };
         _cooldownBox = new TextBox { Width = 50, Text = _cfg.CooldownMinutes.ToString(CultureInfo.InvariantCulture) };
         _sustainBox.LostFocus += OnSettingChanged; _cooldownBox.LostFocus += OnSettingChanged;
-        timing.Children.Add(L("Warn after"));
+        timing.Children.Add(L("Hold for"));
         timing.Children.Add(_sustainBox);
-        timing.Children.Add(L("  seconds, then wait"));
+        timing.Children.Add(L("s"));
+        timing.Children.Add(L("   Repeat every"));
         timing.Children.Add(_cooldownBox);
-        timing.Children.Add(L("  minutes before repeating"));
+        timing.Children.Add(L("min"));
+        timing.ToolTip = "A warning fires once the reading has stayed over its limit this long, then waits this long before repeating.";
         AlertSettings.Children.Add(timing);
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         _soundCheck = new CheckBox { Content = "Play a sound", IsChecked = _cfg.AlertSound, VerticalAlignment = VerticalAlignment.Center };
         _soundCheck.Click += OnSettingChanged;
         var test = new Button { Content = "Send a test warning", Margin = new Thickness(16, 0, 0, 0) };
-        test.Click += (_, _) => Notify("Test warning", "This is what a PC Monitor warning looks like.");
+        test.Click += (_, _) => Notify("Test warning", "This is what a warning looks like.");
         bottom.Children.Add(_soundCheck); bottom.Children.Add(test);
         AlertSettings.Children.Add(bottom);
 
@@ -1000,8 +1028,7 @@ public partial class MainWindow : Window
             }
             var pick = MessageBox.Show(this,
                 "Most sensors (CPU temperature, fans, drive health, FPS) need admin rights.\n\n" +
-                "To start as admin with no prompt, PC Monitor has to live in Program Files, where other programs can't change it " +
-                "(an admin app in a normal folder could be swapped for something else). Install it there now?\n\n" +
+                "Starting as admin without a prompt is only safe from Program Files, where other programs can't swap the file. Install there now?\n\n" +
                 "Yes: install to Program Files and start as admin.\nNo: start from this folder without admin rights.",
                 "Start with Windows", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (pick == MessageBoxResult.Yes) { if (Installer.BeginInstall(true)) ExitApp(); }
@@ -1032,7 +1059,7 @@ public partial class MainWindow : Window
         StartupStatus.Text = AppPaths.IsProtectedInstall
             ? "Installed in Program Files." + (task is { elevated: true } ? " Starts at sign-in with admin rights." : "")
             : unsafeTask
-                ? "Warning: the startup task runs PC Monitor as admin from a folder other programs can change. Install to Program Files to fix that."
+                ? "The startup task runs this copy as admin from a folder other programs can change. Install to Program Files to fix that."
                 : "Running as a portable copy from " + AppPaths.BaseDir.TrimEnd('\\') + ".";
         StartupStatus.Foreground = unsafeTask ? Warm : Res<Brush>("Sub");
         InstallBtn.Visibility = AppPaths.IsProtectedInstall ? Visibility.Collapsed : Visibility.Visible;
@@ -1046,11 +1073,11 @@ public partial class MainWindow : Window
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.Children.Add(new TextBlock { Text = "PC Monitor starts as admin from a folder any program can change. Install it into Program Files to close that gap (settings and history stay).", Foreground = Theme.B("BannerFg"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        g.Children.Add(new TextBlock { Text = "Starts as admin from a folder any program can change. Install to Program Files to close that gap; settings and history stay.", Foreground = Theme.B("BannerFg"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
         var btn = new Button { Content = "Install to Program Files" };
         btn.Click += (_, _) => OnInstall(this, new RoutedEventArgs());
         Grid.SetColumn(btn, 1); g.Children.Add(btn);
-        Notices.Children.Add(new Border { Background = Theme.B("BannerBg"), BorderBrush = Theme.B("BannerBorder"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(6, 0, 6, 8), Child = g });
+        Notices.Children.Add(new Border { Background = Theme.B("BannerBg"), BorderBrush = Theme.B("BannerBorder"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(6, 0, 6, 8), Child = g });
     }
 
     // ------------------------------------------------------- overlay, widget
@@ -1108,10 +1135,10 @@ public partial class MainWindow : Window
     void UpdateFpsStatus()
     {
         string? exe = FpsMonitor.Locate(_cfg.PresentMonPath);
-        FpsStatus.Text = exe == null ? "PresentMon not found. FPS stays hidden until it's set up; everything else in the overlay works without it."
-                       : !_isAdmin ? $"Found {Path.GetFileName(exe)}, but reading frame rates needs admin rights (Restart as admin)."
-                       : _fps.Running ? $"Using {Path.GetFileName(exe)}. FPS shows for the window in front." + (_fps.Error != null ? $" Last message: {_fps.Error}" : "")
-                       : $"Found {Path.GetFileName(exe)}. It runs while the overlay is on.";
+        FpsStatus.Text = exe == null ? "Not found. The overlay works without FPS."
+                       : !_isAdmin ? "Found. Reading FPS needs admin."
+                       : _fps.Running ? "Running for the window in front." + (_fps.Error != null ? $" Last message: {_fps.Error}" : "")
+                       : "Found. Runs while the overlay is on.";
     }
 
     void UpdateMini(Snapshot s)
@@ -1282,7 +1309,7 @@ public partial class MainWindow : Window
             messages.Add(msg());
         }
         if (messages.Count > 0)
-            Notify(messages.Count == 1 ? "PC Monitor warning" : $"PC Monitor: {messages.Count} warnings",
+            Notify(messages.Count == 1 ? "Warning" : $"{messages.Count} warnings",
                    string.Join("\n", messages) + $"\n(for {_cfg.SustainSeconds} s or more)");
     }
 

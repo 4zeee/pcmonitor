@@ -9,46 +9,73 @@
 
     <Grid>
     <Grid.ColumnDefinitions>
-        <ColumnDefinition x:Name="SideCol" Width="200"/>
+        <ColumnDefinition x:Name="SideCol" Width="218"/>
         <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
     <!-- Sidebar -->
     <Border x:Name="SideBar" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource SidebarBorder}" BorderThickness="0,0,1,0">
         <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="PC Monitor" FontSize="19" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" Margin="20,18,0,10"/>
+            <StackPanel DockPanel.Dock="Top" Margin="18,16,12,12">
+                <StackPanel Orientation="Horizontal">
+                    <!-- Logo mark: a small chip outline in the accent -->
+                    <Grid Width="18" Height="18" VerticalAlignment="Center" Margin="0,1,9,0">
+                        <Border BorderBrush="{StaticResource Accent}" BorderThickness="1.5" CornerRadius="2" Margin="3"/>
+                        <Border Background="{StaticResource Accent}" Width="4" Height="4" CornerRadius="0.5"/>
+                        <Path Stroke="{StaticResource Accent}" StrokeThickness="1" Data="M7,0 V3 M11,0 V3 M7,15 V18 M11,15 V18 M0,7 H3 M0,11 H3 M15,7 H18 M15,11 H18"/>
+                    </Grid>
+                    <TextBlock Text="PC Monitor" FontSize="17" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center"/>
+                </StackPanel>
+                <!-- Admin state lives here and only here (plus Home's banner): green = every sensor, amber = limited, click to fix. -->
+                <Button x:Name="SideStatusBtn" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Margin="-6,4,0,0" Click="OnSideStatus">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="LiveDot" Width="7" Height="7" Fill="{StaticResource GpuAccent}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="SideStatus" Text="All sensors" FontSize="11.5" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
             <Grid DockPanel.Dock="Top" Margin="12,0,12,6"><TextBox x:Name="SearchBox" TextChanged="OnSearch" ToolTip="Search pages, settings and sensors (Ctrl+F)"/><TextBlock x:Name="SearchHint" Text="Search  (Ctrl+F)" Foreground="{StaticResource Faint}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid>
             <StackPanel x:Name="SearchResults" DockPanel.Dock="Top" Margin="10,0,10,4"/>
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="NavPanel" Margin="10,0,10,14">
-                    <RadioButton x:Name="TabDash" Style="{StaticResource Nav}" Content="Home" IsChecked="True" Checked="OnTab"/>
-                    <RadioButton x:Name="TabAll" Style="{StaticResource Nav}" Content="Sensors" Checked="OnTab"/>
+                    <RadioButton x:Name="TabDash" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE80F;" Content="Home" IsChecked="True" Checked="OnTab"/>
+                    <RadioButton x:Name="TabAll" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE9D9;" Content="Sensors" Checked="OnTab"/>
                     <RadioButton x:Name="TabProc" Style="{StaticResource Nav}" Content="Processes" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
                     <RadioButton x:Name="TabCores" Style="{StaticResource Nav}" Content="CPU cores" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
                     <RadioButton x:Name="TabDrives" Style="{StaticResource Nav}" Content="Drives" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
-                    <RadioButton x:Name="TabHistory" Style="{StaticResource Nav}" Content="History" Checked="OnTab"/>
+                    <RadioButton x:Name="TabHistory" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE81C;" Content="History" Checked="OnTab"/>
 
                     <TextBlock Text="GAMES" Style="{StaticResource NavGroup}"/>
-                    <RadioButton x:Name="TabSessions" Style="{StaticResource Nav}" Content="Sessions &amp; benchmarks" Checked="OnTab"/>
-                    <RadioButton x:Name="TabOverlay" Style="{StaticResource Nav}" Content="Overlay &amp; widgets" Checked="OnTab"/>
+                    <RadioButton x:Name="TabSessions" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE7FC;" Content="Sessions &amp; benchmarks" Checked="OnTab"/>
+                    <RadioButton x:Name="TabOverlay" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE7F4;" Content="Overlay &amp; widgets" Checked="OnTab"/>
 
                     <TextBlock Text="PERFORMANCE" Style="{StaticResource NavGroup}"/>
-                    <RadioButton x:Name="TabAuto" Style="{StaticResource Nav}" Content="Profiles &amp; game mode" Checked="OnTab"/>
+                    <RadioButton x:Name="TabAuto" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE945;" Content="Profiles &amp; game mode" Checked="OnTab"/>
                     <RadioButton x:Name="TabGame" Style="{StaticResource Nav}" Content="Game mode" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
-                    <RadioButton x:Name="TabGpuTune" Style="{StaticResource Nav}" Content="GPU tuning" Checked="OnTab"/>
+                    <RadioButton x:Name="TabGpuTune" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE9E9;" Content="GPU tuning" Checked="OnTab"/>
 
                     <TextBlock Text="HEALTH" Style="{StaticResource NavGroup}"/>
-                    <RadioButton x:Name="TabCheckup" Style="{StaticResource Nav}" Content="Checkup" Checked="OnTab"/>
+                    <RadioButton x:Name="TabCheckup" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE95E;" Content="Checkup" Checked="OnTab"/>
                     <RadioButton x:Name="TabCrashes" Style="{StaticResource Nav}" Content="Crashes &amp; uptime" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
                     <RadioButton x:Name="TabSystem" Style="{StaticResource Nav}" Content="System" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
                     <RadioButton x:Name="TabStress" Style="{StaticResource Nav}" Content="Stress test" Checked="OnTab" Tag="sub" Visibility="Collapsed"/>
-                    <RadioButton x:Name="TabNet" Style="{StaticResource Nav}" Content="Network" Checked="OnTab"/>
+                    <RadioButton x:Name="TabNet" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE968;" Content="Network" Checked="OnTab"/>
 
-                    <RadioButton x:Name="TabSettings" Style="{StaticResource Nav}" Content="Settings" Checked="OnTab" Margin="0,14,0,0"/>
+                    <RadioButton x:Name="TabSettings" Style="{StaticResource Nav}" local:NavIcon.Glyph="&#xE713;" Content="Settings" Checked="OnTab" Margin="0,14,0,0"/>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
     </Border>
+
+    <!-- Faint grid behind the pages, fading out towards the bottom -->
+    <Rectangle Grid.Column="1" Fill="{StaticResource GridBrush}" IsHitTestVisible="False">
+        <Rectangle.OpacityMask>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#FF000000" Offset="0"/>
+                <GradientStop Color="#40000000" Offset="1"/>
+            </LinearGradientBrush>
+        </Rectangle.OpacityMask>
+    </Rectangle>
 
     <Grid x:Name="MainArea" Grid.Column="1" Margin="12,14,18,18">
         <Grid.RowDefinitions>
@@ -59,7 +86,8 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Margin="6,0,6,10">
+        <Grid Margin="6,0,6,12">
+            <Border Height="1" VerticalAlignment="Bottom" Margin="0,0,0,-8" Background="{StaticResource HeaderLine}"/>
             <StackPanel Margin="0,0,330,0">
                 <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
                 <TextBlock x:Name="SubTitle" Style="{StaticResource Small}" Text="Reading sensors…" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -79,7 +107,7 @@
         <WrapPanel x:Name="SubTabs" Margin="6,0,6,10" Visibility="Collapsed"/>
         <StackPanel x:Name="Notices"/>
         <Border x:Name="UpdateBar" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,10"
-                CornerRadius="10" Background="{StaticResource OkBg}" BorderBrush="{StaticResource OkBorder}" BorderThickness="1">
+                CornerRadius="5" Background="{StaticResource OkBg}" BorderBrush="{StaticResource OkBorder}" BorderThickness="1">
             <Grid>
                 <TextBlock x:Name="UpdateText" Foreground="{StaticResource OkFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,170,0" FontSize="12.5"/>
                 <Button x:Name="UpdateApplyBtn" Content="Restart to update" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnApplyUpdate"/>
@@ -88,11 +116,16 @@
         </StackPanel>
 
         <!-- Banner for missing admin rights / driver -->
-        <Border x:Name="Banner" Grid.Row="2" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,10"
-                CornerRadius="10" Background="{StaticResource BannerBg}" BorderBrush="{StaticResource BannerBorder}" BorderThickness="1">
+        <Border x:Name="Banner" Grid.Row="2" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,8"
+                CornerRadius="4" Background="{StaticResource BannerBg}" BorderBrush="{StaticResource Warn}" BorderThickness="3,0,0,0">
             <Grid>
-                <TextBlock x:Name="BannerText" Foreground="{StaticResource BannerFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,150,0" FontSize="12.5"/>
-                <Button x:Name="ElevateBtn" Content="Restart as admin" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnElevate"/>
+                <TextBlock x:Name="BannerText" Foreground="{StaticResource BannerFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,200,0" FontSize="12.5"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="ElevateBtn" Content="Restart as admin" Style="{StaticResource Primary}" Click="OnElevate"/>
+                    <Button x:Name="BannerClose" Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="OnBannerClose" ToolTip="Hide (the sidebar still shows Limited)">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="11"/>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -110,7 +143,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- CPU -->
-            <Border x:Name="CardCpu" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+            <Border x:Name="CardCpu" Grid.ColumnSpan="2" Style="{StaticResource HeroCard}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -123,18 +156,18 @@
                     </StackPanel>
                     <Grid Grid.Row="1" Margin="0,8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MaxWidth="170"/>
-                            <ColumnDefinition Width="*" MaxWidth="170"/>
-                            <ColumnDefinition Width="1.1*"/>
+                            <ColumnDefinition Width="*" MaxWidth="150"/>
+                            <ColumnDefinition Width="*" MaxWidth="150"/>
+                            <ColumnDefinition Width="1.5*"/>
                         </Grid.ColumnDefinitions>
                         <local:RingGauge x:Name="CpuTempGauge" Caption="TEMP" Maximum="100" Margin="4" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
                         <local:RingGauge x:Name="CpuLoadGauge" Grid.Column="1" Caption="LOAD" Maximum="100" Margin="4" RingBrush="{StaticResource CpuAccent}" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
-                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="14,0,0,0"><StackPanel x:Name="CpuStats" MinWidth="210"/></Viewbox>
+                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0"><StackPanel x:Name="CpuStats" MinWidth="200"/></Viewbox>
                     </Grid>
                     <Grid Grid.Row="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="64"/>
+                            <RowDefinition Height="68"/>
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="● Temp" Foreground="{StaticResource TempLine}" FontSize="11" Margin="0,0,12,0"/>
@@ -147,7 +180,7 @@
             </Border>
 
             <!-- GPU -->
-            <Border x:Name="CardGpu" Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+            <Border x:Name="CardGpu" Grid.Column="2" Grid.ColumnSpan="2" Style="{StaticResource HeroCard}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -160,18 +193,18 @@
                     </StackPanel>
                     <Grid Grid.Row="1" Margin="0,8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MaxWidth="170"/>
-                            <ColumnDefinition Width="*" MaxWidth="170"/>
-                            <ColumnDefinition Width="1.1*"/>
+                            <ColumnDefinition Width="*" MaxWidth="150"/>
+                            <ColumnDefinition Width="*" MaxWidth="150"/>
+                            <ColumnDefinition Width="1.5*"/>
                         </Grid.ColumnDefinitions>
                         <local:RingGauge x:Name="GpuTempGauge" Caption="TEMP" Maximum="100" Margin="4" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
                         <local:RingGauge x:Name="GpuLoadGauge" Grid.Column="1" Caption="LOAD" Maximum="100" Margin="4" RingBrush="{StaticResource GpuAccent}" Foreground="{StaticResource Fg}" CaptionBrush="{StaticResource Sub}"/>
-                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="14,0,0,0"><StackPanel x:Name="GpuStats" MinWidth="210"/></Viewbox>
+                        <Viewbox Grid.Column="2" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,0,0,0"><StackPanel x:Name="GpuStats" MinWidth="200"/></Viewbox>
                     </Grid>
                     <Grid Grid.Row="2">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="64"/>
+                            <RowDefinition Height="68"/>
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="● Temp" Foreground="{StaticResource TempLine}" FontSize="11" Margin="0,0,12,0"/>
@@ -193,7 +226,7 @@
                         <TextBlock x:Name="RamSpeed" Text="" Style="{StaticResource Small}" TextWrapping="Wrap" Cursor="Hand" MouseLeftButtonUp="OnRamSpeedClick"/>
                         <Grid Height="6" Margin="0,10,0,0">
                             <Border Background="{StaticResource Track}" CornerRadius="3"/>
-                            <Border x:Name="RamBar" Background="{StaticResource CpuAccent}" CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
+                            <Border x:Name="RamBar" Background="{StaticResource Mem}" CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
                         </Grid>
                         <TextBlock x:Name="VramText" Style="{StaticResource Small}" Margin="0,10,0,0"/>
                         <Grid Height="6" Margin="0,6,0,0">
@@ -229,11 +262,11 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="↓ Download" Foreground="{StaticResource NetDown}" FontSize="11"/>
-                                <TextBlock x:Name="NetDown" Text="--" Style="{StaticResource Big}" FontSize="19"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,8,0"><TextBlock x:Name="NetDown" Text="--" Style="{StaticResource Big}" FontSize="18"/></Viewbox>
                             </StackPanel>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="↑ Upload" Foreground="{StaticResource NetUp}" FontSize="11"/>
-                                <TextBlock x:Name="NetUp" Text="--" Style="{StaticResource Big}" FontSize="19"/>
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,8,0"><TextBlock x:Name="NetUp" Text="--" Style="{StaticResource Big}" FontSize="18"/></Viewbox>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -296,9 +329,9 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="name" Text="{Binding Name}" VerticalAlignment="Center" Margin="14,0,0,0" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="type" Grid.Column="1" Text="{Binding Type}" Foreground="{StaticResource Faint}" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" FontSize="12.5" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="3" Text="{Binding Min}" HorizontalAlignment="Right" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="4" Text="{Binding Max}" HorizontalAlignment="Right" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Min}" HorizontalAlignment="Right" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="4" Text="{Binding Max}" HorizontalAlignment="Right" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsHeader}" Value="True">
@@ -415,7 +448,7 @@
             <DockPanel>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
                     <StackPanel Orientation="Horizontal">
-                        <Border Background="{StaticResource Inset}" CornerRadius="9" Padding="3" Margin="0,0,10,0">
+                        <Border Background="{StaticResource Inset}" CornerRadius="4" Padding="3" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Temperatures" Tag="temp" IsChecked="True" Checked="OnHistoryMetric"/>
                                 <RadioButton Style="{StaticResource Tab}" GroupName="hm" Content="Load" Tag="load" Checked="OnHistoryMetric"/>
@@ -426,7 +459,7 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <Border Background="{StaticResource Inset}" CornerRadius="9" Padding="3" HorizontalAlignment="Right">
+                    <Border Background="{StaticResource Inset}" CornerRadius="4" Padding="3" HorizontalAlignment="Right">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="1 h" Tag="1" IsChecked="True" Checked="OnHistoryRange"/>
                             <RadioButton Style="{StaticResource Tab}" GroupName="hr" Content="6 h" Tag="6" Checked="OnHistoryRange"/>
@@ -476,14 +509,14 @@
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel x:Name="AlertSettings">
                             <TextBlock Text="WARNINGS" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,10"
-                                       Text="A Windows notification when a reading stays at or above its limit. The message names the app using the most CPU, GPU or memory at the time."/>
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,4,0,10" Text="Notify when a reading stays over its limit."
+                                       ToolTip="The notification names the app using the most CPU, GPU or memory at the time."/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="TRAY ICON" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Small}" Text="The number drawn in the tray icon." Margin="0,4,0,8"/>
+                            <TextBlock Style="{StaticResource Desc}" Text="The number shown in the tray icon." Margin="0,4,0,8"/>
                             <WrapPanel x:Name="TrayChoices"/>
                         </StackPanel>
                     </Border>
@@ -497,7 +530,7 @@
                         <StackPanel>
                             <TextBlock Text="POWER" Style="{StaticResource CardTitle}"/>
                             <TextBlock x:Name="BatteryText" Style="{StaticResource Small}" Margin="0,4,0,8"/>
-                            <TextBlock Style="{StaticResource Small}" Text="Windows power plan (also in the tray menu)" Margin="0,0,0,6"/>
+                            <TextBlock Style="{StaticResource Small}" Text="Windows power plan" Margin="0,0,0,6" ToolTip="Also in the tray menu"/>
                             <WrapPanel x:Name="PlanChoices"/>
                         </StackPanel>
                     </Border>
@@ -506,31 +539,31 @@
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="GAME OVERLAY" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,8"
-                                       Text="Ctrl+Alt+O shows or hides it. It's click-through and draws over games in borderless or windowed mode; exclusive fullscreen covers it."/>
-                            <Button Content="Layout, position and what it shows…" Click="OnOpenOverlayPage" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="FpsCheck" Content="Show FPS of the game in front" Click="OnSettingChanged"/>
-                            <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,4"
-                                       Text="FPS comes from PresentMon, a free tool by Intel. PC Monitor can download it for you (about 1 MB, from Intel's GitHub; it's only kept if it carries Intel's signature)."/>
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,4,0,8" Text="Ctrl+Alt+O · borderless and windowed games"
+                                       ToolTip="Click-through, drawn over games in borderless or windowed mode. Exclusive fullscreen covers it."/>
+                            <Button Content="Layout and position…" Click="OnOpenOverlayPage" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="FpsCheck" Content="Show FPS" Click="OnSettingChanged"/>
+                            <TextBlock Style="{StaticResource Desc}" Margin="0,8,0,4" Text="FPS comes from Intel's PresentMon (about 1 MB)."
+                                       ToolTip="Downloaded from Intel's GitHub and kept only if it carries Intel's signature."/>
                             <WrapPanel>
                                 <Button x:Name="PresentMonDownloadBtn" Content="Download PresentMon" Click="OnDownloadPresentMon" Margin="0,0,6,6"/>
-                                <Button Content="Use a copy I already have…" Click="OnBrowsePresentMon" Margin="0,0,6,6"/>
+                                <Button Content="Use my copy…" Click="OnBrowsePresentMon" Margin="0,0,6,6"/>
                             </WrapPanel>
-                            <TextBox x:Name="PresentMonPath" IsReadOnly="True" Margin="0,2,0,0" ToolTip="The PresentMon PC Monitor uses"/>
+                            <TextBox x:Name="PresentMonPath" IsReadOnly="True" Margin="0,2,0,0" ToolTip="The PresentMon in use"/>
                             <TextBlock x:Name="FpsStatus" Style="{StaticResource Small}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="NETWORK" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource Small}" Text="Ping target (a game server, discord.com, 1.1.1.1, your router…)" Margin="0,4,0,6"/>
+                            <TextBlock Style="{StaticResource Small}" Text="Ping target" Margin="0,4,0,6" ToolTip="A game server, discord.com, 1.1.1.1 or your router"/>
                             <TextBox x:Name="PingHostBox" LostFocus="OnSettingChanged"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="HISTORY AND STARTUP" Style="{StaticResource CardTitle}"/>
-                            <CheckBox x:Name="HistoryCheck" Content="Keep history (one row every 5 seconds, a few MB a day)" Margin="0,8,0,6" Click="OnSettingChanged"/>
+                            <CheckBox x:Name="HistoryCheck" Content="Keep history" Margin="0,8,0,6" Click="OnSettingChanged" ToolTip="One row every 5 seconds, a few MB a day"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                 <TextBlock Style="{StaticResource Small}" Text="Keep for" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <TextBox x:Name="HistoryDaysBox" Width="50" LostFocus="OnSettingChanged"/>

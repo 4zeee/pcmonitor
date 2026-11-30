@@ -14,33 +14,39 @@ public static class Theme
 {
     public static readonly string[] Names = { "Dark", "OLED black", "Light" };
 
+    // Dark themes: blue-black with cool greys.
     static readonly Dictionary<string, string> Dark = new()
     {
-        ["Bg"] = "#0E1014", ["Card"] = "#161920", ["CardBorder"] = "#232733", ["Track"] = "#262A35",
-        ["Fg"] = "#E8EAF0", ["Sub"] = "#8C92A3", ["Faint"] = "#5C6273",
-        ["CpuAccent"] = "#8B7CFF", ["GpuAccent"] = "#38D39F", ["NetUp"] = "#FF9F5A", ["NetDown"] = "#4CC2FF",
+        ["Bg"] = "#080B10", ["Card"] = "#0D121A", ["CardBorder"] = "#1A2331", ["Track"] = "#1C2738",
+        ["Fg"] = "#E6ECF5", ["Sub"] = "#8C9AB1", ["Faint"] = "#6E7C94",
+        // Data colours are fixed per metric and match the overlay and widgets; Accent is the user's colour, for the UI only.
+        ["Accent"] = "#4C8DFF", ["CpuAccent"] = "#7C8CFF", ["Mem"] = "#C77DFF",
+        ["GpuAccent"] = "#38D39F", ["NetUp"] = "#FF9F5A", ["NetDown"] = "#4CC2FF",
         ["Warn"] = "#FFB547", ["Hot"] = "#FF5C5C", ["Cool"] = "#4CC2FF", ["TempLine"] = "#FF7A7A", ["Fps"] = "#FFD166",
-        ["Inset"] = "#11141A", ["Raised"] = "#1B1F28", ["RowHover"] = "#1C2029", ["AccentText"] = "#B9B0FF",
-        ["Control"] = "#232733", ["ControlBorder"] = "#30354A", ["ControlHover"] = "#2D3242", ["ControlOn"] = "#3A2F7A",
-        ["CheckBorder"] = "#454B60", ["Thumb"] = "#3A3F4F", ["Sidebar"] = "#12141A", ["SidebarBorder"] = "#1F232D",
-        ["NavHover"] = "#1A1E27", ["NavOn"] = "#232733", ["SegmentOn"] = "#262A35",
-        ["BannerBg"] = "#2A2214", ["BannerBorder"] = "#5A4420", ["BannerFg"] = "#FFD9A0",
-        ["OkBg"] = "#172A22", ["OkBorder"] = "#25563F", ["OkFg"] = "#A8F0D0",
-        ["ChartGrid"] = "#22FFFFFF", ["ChartCursor"] = "#66FFFFFF", ["TipBg"] = "#EE1C202A", ["OnAccent"] = "#FFFFFF",
+        ["Inset"] = "#090D13", ["Raised"] = "#121925", ["RowHover"] = "#131B27", ["AccentText"] = "#B9B0FF",
+        ["Control"] = "#111824", ["ControlBorder"] = "#223047", ["ControlHover"] = "#172233", ["ControlOn"] = "#1A2A44",
+        ["CheckBorder"] = "#3A4860", ["Thumb"] = "#2A3547", ["Sidebar"] = "#090C12", ["SidebarBorder"] = "#161E2A",
+        ["NavHover"] = "#101722", ["NavOn"] = "#131C2A", ["SegmentOn"] = "#18222F",
+        ["BannerBg"] = "#241D10", ["BannerBorder"] = "#5A4420", ["BannerFg"] = "#FFD9A0",
+        ["OkBg"] = "#0F2420", ["OkBorder"] = "#1F5546", ["OkFg"] = "#A8F0D0",
+        ["ChartGrid"] = "#1F8AB4FF", ["ChartCursor"] = "#66FFFFFF", ["TipBg"] = "#EE111824", ["OnAccent"] = "#FFFFFF",
+        // Worked out from the accent in Apply.
+        ["AccentGlow"] = "#804C8DFF", ["AccentSoft"] = "#224C8DFF", ["GridLine"] = "#0C4C8DFF",
     };
 
     static readonly Dictionary<string, string> Oled = new(Dark)
     {
-        ["Bg"] = "#000000", ["Card"] = "#0B0C0F", ["CardBorder"] = "#1A1D24", ["Inset"] = "#050608", ["Raised"] = "#121419",
-        ["Sidebar"] = "#000000", ["SidebarBorder"] = "#15171C", ["NavHover"] = "#101216", ["NavOn"] = "#181B22", ["Track"] = "#1E2129",
+        ["Bg"] = "#000000", ["Card"] = "#06080C", ["CardBorder"] = "#141B26", ["Inset"] = "#030406", ["Raised"] = "#0D121A",
+        ["Sidebar"] = "#000000", ["SidebarBorder"] = "#10151E", ["NavHover"] = "#0A0F16", ["NavOn"] = "#0F1520", ["Track"] = "#18222F",
     };
 
     static readonly Dictionary<string, string> Light = new()
     {
         ["Bg"] = "#F2F3F6", ["Card"] = "#FFFFFF", ["CardBorder"] = "#E1E4EB", ["Track"] = "#E5E8EE",
-        ["Fg"] = "#1A1D24", ["Sub"] = "#5B6273", ["Faint"] = "#9AA0AE",
-        ["CpuAccent"] = "#6B5CE7", ["GpuAccent"] = "#10A276", ["NetUp"] = "#DD7426", ["NetDown"] = "#1C8CD2",
-        ["Warn"] = "#C27400", ["Hot"] = "#D63A3A", ["Cool"] = "#1C8CD2", ["TempLine"] = "#E05555", ["Fps"] = "#B7791F",
+        ["Fg"] = "#1A1D24", ["Sub"] = "#535A6B", ["Faint"] = "#646B7A",
+        ["Accent"] = "#2F6FE0", ["CpuAccent"] = "#4F5BD5", ["Mem"] = "#8A3FC7",
+        ["GpuAccent"] = "#0B7F5C", ["NetUp"] = "#B85A12", ["NetDown"] = "#0F74B8",
+        ["Warn"] = "#9A5B00", ["Hot"] = "#C62828", ["Cool"] = "#0F74B8", ["TempLine"] = "#D04545", ["Fps"] = "#8A6500",
         ["Inset"] = "#EEF0F4", ["Raised"] = "#F6F7FA", ["RowHover"] = "#EEF0F5", ["AccentText"] = "#5546D6",
         ["Control"] = "#EEF0F4", ["ControlBorder"] = "#D3D8E1", ["ControlHover"] = "#E3E7EE", ["ControlOn"] = "#E2DCFF",
         ["CheckBorder"] = "#B7BDCA", ["Thumb"] = "#C4C9D4", ["Sidebar"] = "#EBEDF1", ["SidebarBorder"] = "#DCDFE6",
@@ -48,7 +54,11 @@ public static class Theme
         ["BannerBg"] = "#FFF3DC", ["BannerBorder"] = "#EECB85", ["BannerFg"] = "#7A4A00",
         ["OkBg"] = "#E2F5EC", ["OkBorder"] = "#A6DCC3", ["OkFg"] = "#0D6A46",
         ["ChartGrid"] = "#1A000000", ["ChartCursor"] = "#55000000", ["TipBg"] = "#F7FFFFFF", ["OnAccent"] = "#FFFFFF",
+        ["AccentGlow"] = "#662F6FE0", ["AccentSoft"] = "#1A2F6FE0", ["GridLine"] = "#0E2F6FE0",
     };
+
+    public static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
+    public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     public static string Current { get; private set; } = "Dark";
     public static bool IsLight => Current == "Light";
@@ -77,6 +87,35 @@ public static class Theme
             Boxes[key] = box;
             res[key] = brush;
         }
+
+        // Hero cards only: the edge is lit in the accent at the top-left corner, fading into the normal border.
+        res["CardEdge"] = Gradient(new Point(0, 0), new Point(1, 1), ("AccentGlow", 0), ("CardBorder", 0.45), ("CardBorder", 1));
+        // Selected sidebar entry and tab: a soft accent wash from the left.
+        res["NavOnWash"] = Gradient(new Point(0, 0.5), new Point(1, 0.5), ("AccentSoft", 0), ("NavOn", 0.7));
+        // Hairline under the page header.
+        res["HeaderLine"] = Gradient(new Point(0, 0.5), new Point(1, 0.5), ("AccentGlow", 0), ("CardBorder", 0.4), ("Bg", 1));
+        // Faint 24 px grid behind the pages.
+        var line = (Brush)res["GridLine"];
+        var grid = new GeometryGroup();
+        grid.Children.Add(new LineGeometry(new Point(0, 0), new Point(24, 0)));
+        grid.Children.Add(new LineGeometry(new Point(0, 0), new Point(0, 24)));
+        res["GridBrush"] = new DrawingBrush(new GeometryDrawing(null, new Pen(line, 1), grid))
+        {
+            TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 24, 24), ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(0, 0, 24, 24), ViewboxUnits = BrushMappingMode.Absolute,
+        };
+    }
+
+    static LinearGradientBrush Gradient(Point a, Point b, params (string key, double at)[] stops)
+    {
+        var g = new LinearGradientBrush { StartPoint = a, EndPoint = b };
+        foreach (var (key, at) in stops)
+        {
+            var stop = new GradientStop { Offset = at };
+            System.Windows.Data.BindingOperations.SetBinding(stop, GradientStop.ColorProperty, new System.Windows.Data.Binding(nameof(ColorBox.Value)) { Source = Boxes[key] });
+            g.GradientStops.Add(stop);
+        }
+        return g;
     }
 
     /// <summary>Sets every token's colour for a theme (and the accent).</summary>
@@ -91,12 +130,21 @@ public static class Theme
         foreach (var (key, hex) in map)
         {
             var c = (Color)ColorConverter.ConvertFromString(hex);
-            if (key == "CpuAccent" && !string.IsNullOrEmpty(accent))
+            if (key == "Accent" && !string.IsNullOrEmpty(accent))
                 try { c = (Color)ColorConverter.ConvertFromString(accent); if (map == Light) c = Darken(c, 0.82); } catch (Exception ignored) { SensorService.LogIgnored("Theme.cs:95", ignored); }
             if (Boxes.TryGetValue(key, out var box)) box.Value = c;
         }
+        var acc = Boxes["Accent"].Value;
+        bool light = map == Light;
+        Boxes["AccentText"].Value = light ? Darken(acc, 0.8) : Mix(acc, Colors.White, 0.4);
+        Boxes["AccentGlow"].Value = Color.FromArgb(light ? (byte)0x77 : (byte)0xBB, acc.R, acc.G, acc.B);
+        Boxes["AccentSoft"].Value = Color.FromArgb(light ? (byte)0x1A : (byte)0x26, acc.R, acc.G, acc.B);
+        Boxes["GridLine"].Value = Color.FromArgb(light ? (byte)0x0C : (byte)0x12, acc.R, acc.G, acc.B);
         Changed?.Invoke();
     }
+
+    static Color Mix(Color a, Color b, double t) =>
+        Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
 
     static Color Darken(Color c, double f) => Color.FromRgb((byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f));
 

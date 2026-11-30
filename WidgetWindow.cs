@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing.Imaging;
 using System.IO;
@@ -70,8 +70,8 @@ public sealed class WidgetWindow : Window
         if (key is "clock" or "pins") label = "";
         if (key == "net") label = "NET";
         if (label.Length > 0)
-            sp.Children.Add(new TextBlock { Text = label, Foreground = Theme.B(key is "gpu" or "vram" ? "GpuAccent" : key is "net" ? "NetDown" : key is "ping" or "power" ? "NetUp" : key == "fps" ? "Fps" : "CpuAccent"), FontWeight = FontWeights.SemiBold, FontSize = dock ? 10.5 : 11, Width = vert ? 44 : double.NaN, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
-        var v = new TextBlock { Text = "--", Foreground = dark ? Brushes.WhiteSmoke : Theme.B("Fg"), FontSize = dock ? 11.5 : 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = label, Foreground = Theme.B(key is "gpu" or "vram" ? "GpuAccent" : key is "net" ? "NetDown" : key is "ping" or "power" ? "NetUp" : key == "fps" ? "Fps" : key == "ram" ? "Mem" : "CpuAccent"), FontWeight = FontWeights.SemiBold, FontSize = dock ? 10.5 : 11, Width = vert ? 44 : double.NaN, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+        var v = new TextBlock { Text = "--", Foreground = dark ? Brushes.WhiteSmoke : Theme.B("Fg"), FontSize = dock ? 11.5 : 12.5, FontWeight = FontWeights.SemiBold, FontFamily = Theme.Mono, VerticalAlignment = VerticalAlignment.Center };
         sp.Children.Add(v);
         _panel.Children.Add(sp);
         _vals[key] = v;

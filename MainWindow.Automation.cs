@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -158,23 +158,30 @@ public partial class MainWindow
         _autoPage.Children.Clear();
 
         // Profiles
-        NewCard(_autoPage, "PROFILES", out var pb);
-        Para(pb, "A profile switches several things at once. Apply one here, from the tray menu, or let a rule apply it." + (_isAdmin ? "" : " GPU power and fan changes need admin rights."), null, 12.5, 0);
+        NewCard(_autoPage, "PROFILES", out var pb, help: "A profile switches the power plan, GPU power limit, fan curve and overlay together. Apply one here, from the tray menu, or from a rule. GPU power and fan changes need admin rights.");
+        Desc(pb, "Switch several settings at once.");
         foreach (var p in _cfg.Profiles.ToList())
         {
             bool active = p.Name.Equals(_cfg.ActiveProfile, StringComparison.OrdinalIgnoreCase);
             var g = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = p.Name + (active ? "   · active" : ""), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = active ? Res<Brush>("GpuAccent") : Res<Brush>("Fg") });
+            var nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+            nameRow.Children.Add(new TextBlock { Text = p.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Res<Brush>("Fg"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            if (active) nameRow.Children.Add(Chip("Active", Res<Brush>("GpuAccent")));
+            sp.Children.Add(nameRow);
             sp.Children.Add(new TextBlock { Text = p.Describe(), Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
             g.Children.Add(sp);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var pp = p;
             var apply = new Button { Content = "Apply", Margin = new Thickness(6, 0, 0, 0) }; apply.Click += (_, _) => { ApplyProfile(pp, true); BuildAutomation(); };
-            var edit = new Button { Content = _editProfile == p.Name ? "Done" : "Edit", Margin = new Thickness(6, 0, 0, 0) }; edit.Click += (_, _) => { _editProfile = _editProfile == pp.Name ? null : pp.Name; _cfg.Save(); BuildAutomation(); };
+            var edit = IconBtn(_editProfile == p.Name ? "\uE73E" : "\uE70F", _editProfile == p.Name ? "Done" : "Edit", () => { _editProfile = _editProfile == pp.Name ? null : pp.Name; _cfg.Save(); BuildAutomation(); });
             btns.Children.Add(apply); btns.Children.Add(edit);
-            if (_cfg.Profiles.Count > 1) { var del = new Button { Content = "Delete", Margin = new Thickness(6, 0, 0, 0) }; del.Click += (_, _) => { _cfg.Profiles.Remove(pp); _cfg.Save(); BuildAutomation(); }; btns.Children.Add(del); }
+            var builtIn = Profile.Defaults().FirstOrDefault(d => d.Name.Equals(pp.Name, StringComparison.OrdinalIgnoreCase));
+            if (builtIn != null)
+                btns.Children.Add(IconBtn("\uE72C", "Reset to the built-in settings", () => { int i = _cfg.Profiles.IndexOf(pp); if (i >= 0) _cfg.Profiles[i] = builtIn; _cfg.Save(); BuildAutomation(); }));
+            else if (_cfg.Profiles.Count > 1)
+                btns.Children.Add(IconBtn("\uE74D", "Delete", () => { _cfg.Profiles.Remove(pp); _cfg.Save(); BuildAutomation(); }));
             Grid.SetColumn(btns, 1); g.Children.Add(btns);
             pb.Children.Add(g);
             if (_editProfile == p.Name) ProfileEditor(pb, p);
@@ -188,9 +195,9 @@ public partial class MainWindow
         if (_cfg.Profiles.Count == 0 || !_cfg.Profiles.Any(p => p.Name == "Normal")) Btn(prow, "Restore the built-in profiles", () => { foreach (var d in Profile.Defaults()) if (FindProfile(d.Name) == null) _cfg.Profiles.Add(d); _cfg.Save(); BuildAutomation(); });
 
         // Rules
-        NewCard(_autoPage, "RULES", out var rb);
-        Para(rb, "Rules run in the background while PC Monitor is open (in the tray counts). When a rule's condition ends, what it changed is put back.", null, 12.5, 0);
-        if (_cfg.Rules.Count == 0) Para(rb, "No rules yet. Add one of the examples or build your own below.", Res<Brush>("Fg"), 13, 8);
+        NewCard(_autoPage, "RULES", out var rb, help: "Rules run while the app is open, minimised to the tray included.");
+        Desc(rb, "Do something when a condition holds; undone when it ends.");
+        if (_cfg.Rules.Count == 0) Para(rb, "No rules yet. Start from an example or build one below.", Res<Brush>("Fg"), 13, 8);
         foreach (var r in _cfg.Rules.ToList())
         {
             bool on = _engine.Active.Contains(r);
@@ -200,12 +207,15 @@ public partial class MainWindow
             var rr = r;
             en.Click += (_, _) => { rr.Enabled = en.IsChecked == true; _cfg.Save(); };
             var text = new StackPanel { Margin = new Thickness(24, 0, 0, 0) };
-            text.Children.Add(new TextBlock { Text = (r.Name.Length > 0 ? r.Name : "Rule") + (on ? "   · running now" : ""), FontWeight = FontWeights.SemiBold, FontSize = 13.5, Foreground = on ? Res<Brush>("GpuAccent") : Res<Brush>("Fg") });
+            var rn = new StackPanel { Orientation = Orientation.Horizontal };
+            rn.Children.Add(new TextBlock { Text = r.Name.Length > 0 ? r.Name : "Rule", FontWeight = FontWeights.SemiBold, FontSize = 13.5, Foreground = Res<Brush>("Fg"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            if (on) rn.Children.Add(Chip("Running", Res<Brush>("GpuAccent")));
+            text.Children.Add(rn);
             text.Children.Add(new TextBlock { Text = r.Describe(), Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
             var left = new Grid(); left.Children.Add(en); left.Children.Add(text);
             g.Children.Add(left);
-            var del = new Button { Content = "Delete", VerticalAlignment = VerticalAlignment.Center };
-            del.Click += (_, _) => { if (_engine.Active.Contains(rr)) EndRule(rr); _engine.Active.Remove(rr); _cfg.Rules.Remove(rr); _cfg.Save(); BuildAutomation(); };
+            var del = IconBtn("\uE74D", "Delete", () => { if (_engine.Active.Contains(rr)) EndRule(rr); _engine.Active.Remove(rr); _cfg.Rules.Remove(rr); _cfg.Save(); BuildAutomation(); });
+            del.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(del, 1); g.Children.Add(del);
             rb.Children.Add(g);
         }
@@ -222,17 +232,17 @@ public partial class MainWindow
     /// <summary>Learned "hotter than usual" alerts. Shown in Settings with the other alerts.</summary>
     void SmartAlertsCard(Panel host)
     {
-        NewCard(host, "SMART TEMPERATURE ALERTS", out var sb);
-        var so = new CheckBox { Content = "Warn when the CPU or GPU runs 10 °C or more above its usual temperature for that load", IsChecked = _cfg.SmartAlertsOn };
+        NewCard(host, "SMART TEMPERATURE ALERTS", out var sb, help: "Learns your normal CPU and GPU temperature at each load level, about 10 minutes per level. Catches slow changes a fixed limit misses, like dust building up.");
+        var so = new CheckBox { Content = "Warn at 10 °C above normal for the load", IsChecked = _cfg.SmartAlertsOn };
         so.Click += (_, _) => { _cfg.SmartAlertsOn = so.IsChecked == true; _cfg.Save(); };
         sb.Children.Add(so);
         int learned = _baseline.Buckets.Count(b => b.Value[1] >= SmartBaseline.MinSamples);
-        Para(sb, $"PC Monitor learns what's normal for your PC at each load level (it needs about 10 minutes at a load before it trusts it). Learned so far: {learned} of 20 load levels. This catches slow changes fixed limits miss, like dust building up.", null, 12, 6);
+        sb.Children.Add(Meter(learned / 20.0, $"Learned {learned}/20 load levels"));
     }
 
     void ProfileEditor(Panel host, Profile p)
     {
-        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 8, 0, 0) };
+        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(12), Margin = new Thickness(0, 8, 0, 0) };
         var sp = new StackPanel(); box.Child = sp; host.Children.Add(box);
         var name = new TextBox { Text = p.Name, Width = 220, HorizontalAlignment = HorizontalAlignment.Left };
         name.LostFocus += (_, _) =>
@@ -264,7 +274,7 @@ public partial class MainWindow
 
     void RuleBuilder(Panel host)
     {
-        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 14, 0, 0) };
+        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(12), Margin = new Thickness(0, 14, 0, 0) };
         var sp = new StackPanel(); box.Child = sp; host.Children.Add(box);
         sp.Children.Add(new TextBlock { Text = "BUILD A RULE", Style = Res<Style>("CardTitle") });
         var r = _draft;

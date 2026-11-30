@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -32,18 +32,18 @@ public partial class MainWindow
     List<SetupItem> SetupList(bool pm, bool task) => new()
     {
         new("Running as admin", _isAdmin,
-            "CPU temperature, fans, per-core data, drive health and FPS",
-            _isAdmin ? null : AppPaths.IsProtectedInstall ? "Restart as admin" : "Install and start with Windows",
+            "CPU temperature, fans, per-core data, drive health, FPS",
+            _isAdmin ? null : AppPaths.IsProtectedInstall ? "Restart as admin" : "Install to run as admin",
             _isAdmin ? null : AppPaths.IsProtectedInstall ? () => OnElevate(this, new RoutedEventArgs()) : () => { TabSettings.IsChecked = true; StartupToggle.BringIntoView(); }),
         new("PawnIO driver", _hasPawnIO,
-            "CPU temperature, clocks and power on modern Windows",
+            "CPU temperature, clocks and power",
             _hasPawnIO ? null : "Get PawnIO", _hasPawnIO ? null : () => Open("https://pawnio.eu/")),
         new("PresentMon (for FPS)", pm,
-            "FPS, 1% and 0.1% lows, frame-time graph, benchmarks",
+            "FPS, lows, frame times, benchmarks",
             pm ? null : "Download PresentMon",
             pm ? null : () => OnDownloadPresentMon(this, new RoutedEventArgs())),
         new("Starts with Windows", task,
-            "game sessions recorded without opening PC Monitor first",
+            "Sessions recorded without opening the app",
             task ? null : "Set it up", task ? null : () => { TabSettings.IsChecked = true; StartupToggle.BringIntoView(); }),
     };
 
@@ -56,10 +56,10 @@ public partial class MainWindow
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(new TextBlock { Text = it.Ok ? "✓" : "✗", Foreground = it.Ok ? Res<Brush>("GpuAccent") : Warm, FontWeight = FontWeights.Bold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            g.Children.Add(new TextBlock { Text = it.Ok ? "\uE73E" : "\uE7BA", Style = Res<Style>("Icon"), Foreground = it.Ok ? Res<Brush>("GpuAccent") : Warm });
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new TextBlock { Text = it.Name, Foreground = Res<Brush>("Fg"), FontWeight = FontWeights.SemiBold, FontSize = 13 });
-            sp.Children.Add(new TextBlock { Text = (it.Ok ? "Gives you: " : "Needed for: ") + it.Unlocks, Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = it.Unlocks, Style = Res<Style>("Small"), TextWrapping = TextWrapping.Wrap });
             Grid.SetColumn(sp, 1); g.Children.Add(sp);
             if (it.FixLabel != null && it.Fix != null)
             {
@@ -135,7 +135,7 @@ public partial class MainWindow
         if (_alertLogHost == null) return;
         _alertLogHost.Children.Clear();
         var all = Alerts();
-        if (all.Count == 0) { Para(_alertLogHost, "No alerts yet. Warnings and notices appear here as well as in Windows notifications.", null, 12, 4); return; }
+        if (all.Count == 0) { Para(_alertLogHost, "No alerts yet.", null, 12.5, 4); return; }
         foreach (var a in all.Take(12))
         {
             _alertLogHost.Children.Add(new TextBlock { Text = $"{a.When:ddd d MMM HH:mm}  ·  {a.Title}", Foreground = Res<Brush>("Fg"), FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0) });
@@ -181,7 +181,7 @@ public partial class MainWindow
             Grid.SetColumn(t, 1); g.Children.Add(t);
             sp.Children.Add(g);
         }
-        Para(sp, "The Ctrl+Alt shortcuts work everywhere, even in a full-screen game. If another app already uses one, that shortcut won't work in PC Monitor.", null, 11.5, 6);
+        Para(sp, "Ctrl+Alt shortcuts work in full-screen games too, unless another app already uses them.", null, 12, 6);
         host.Children.Add(border);
     }
 }

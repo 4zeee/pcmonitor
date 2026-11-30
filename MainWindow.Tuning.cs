@@ -28,7 +28,8 @@ public partial class MainWindow
 
     void InitTuningPages()
     {
-        _gpuPage = AddPage(TabGpuTune, BuildGpuTuning);
+        _gpuPage = AddPageWithPane(TabGpuTune, BuildGpuTuning, "GPU tuning",
+            "Hover or tab to a setting to see what it does here. Nothing changes on the card until you press Apply, and everything goes back to stock when the app closes unless you choose otherwise at the bottom.");
         _gamePage = AddPage(TabGame, BuildGameMode);
         // GPU tuning only works through NVIDIA's NVML; other cards don't get an empty page.
         if (!_testMode && Nvml.PowerRange() == null && Nvml.FanCount() == 0) TabGpuTune.Visibility = Visibility.Collapsed;
@@ -136,17 +137,13 @@ public partial class MainWindow
     void BuildGpuTuning()
     {
         _gpuPage.Children.Clear();
+        ResetDesc(_gpuPage);
+        Panel P = _gpuPage;
         if (Nvml.PowerRange() == null && Nvml.FanCount() == 0)
         {
             NewCard(_gpuPage, "", out var nb);
-            Para(nb, "No NVIDIA GPU found: GPU tuning works with NVIDIA cards only.", Res<Brush>("Fg"), 14, 0);
+            Para(nb, "No NVIDIA GPU found. Tuning works with NVIDIA cards only.", Res<Brush>("Fg"), 14, 0);
             return;
-        }
-        if (!_isAdmin)
-        {
-            NewCard(_gpuPage, "", out var ab);
-            Para(ab, "Changing GPU settings needs admin rights. You can look, but changes will be refused until PC Monitor runs as admin.", Warm, 13, 0);
-            Btn(ab, "Restart as admin", () => OnElevate(this, new RoutedEventArgs()));
         }
         var wrap = new WrapPanel();
         _gpuPage.Children.Add(wrap);
@@ -154,22 +151,24 @@ public partial class MainWindow
         // Power limit
         if (Nvml.PowerRange() is { } pr)
         {
-            NewCard(wrap, "POWER LIMIT", out var pb, 470);
-            var big = new TextBlock { Text = $"{pr.cur:0} W", Style = Res<Style>("Big") };
+            Describe(P, NewCard(wrap, "POWER LIMIT", out var pb, 470), "Power limit", "The most watts the card may draw. Lower runs cooler and quieter for a few % FPS; 80% is a common sweet spot. Raising it only helps if the card hits its limit and stays cool.");
+            var big = new TextBlock { Style = Res<Style>("Big") };
+            SetValue(big, $"{pr.cur:0}", "W");
             pb.Children.Add(big);
-            Para(pb, $"Default {pr.def:0} W, allowed {pr.min:0} to {pr.max:0} W. Lowering it (for example to 80%) cuts heat and noise for a few % of FPS; raising it only helps if the card is power-limited and stays cool.");
-            var slider = new Slider { Minimum = pr.min, Maximum = pr.max, Value = pr.cur, TickFrequency = 5, IsSnapToTickEnabled = true, Margin = new Thickness(0, 10, 0, 0) };
-            slider.ValueChanged += (_, _) => big.Text = $"{slider.Value:0} W ({slider.Value / pr.def * 100:0}% of default)";
+            Desc(pb, $"Default {pr.def:0} W · range {pr.min:0}–{pr.max:0} W");
+            var slider = Describe(P, new Slider { Minimum = pr.min, Maximum = pr.max, Value = pr.cur, TickFrequency = 5, IsSnapToTickEnabled = true, Margin = new Thickness(0, 10, 0, 0) },
+                "Power limit slider", $"Drag to pick a limit between {pr.min:0} and {pr.max:0} W in 5 W steps, then press Apply. Arrow keys work too.");
+            slider.ValueChanged += (_, _) => SetValue(big, $"{slider.Value:0}", $"W  ·  {slider.Value / pr.def * 100:0}% of default");
             pb.Children.Add(slider);
             var row = new WrapPanel();
             pb.Children.Add(row);
             var msg = new TextBlock { Style = Res<Style>("Small"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
-            Btn(row, "Apply", () =>
+            Primary(Btn(row, "Apply", () =>
             {
                 int rc = Nvml.SetPowerLimit((float)slider.Value);
                 msg.Text = rc == 0 ? $"Set to {slider.Value:0} W." : "Refused: " + Nvml.Err(rc);
                 if (rc == 0) { _cfg.GpuPowerLimitW = (float)slider.Value; _cfg.Save(); _powerApplied = true; }
-            });
+            }));
             Btn(row, "Reset to default", () =>
             {
                 int rc = Nvml.SetPowerLimit(pr.def);
@@ -178,19 +177,27 @@ public partial class MainWindow
                 if (rc == 0) { _cfg.GpuPowerLimitW = 0; _cfg.Save(); _powerApplied = false; }
             });
             foreach (var pct in new[] { 70, 80, 90 })
-                Btn(row, $"{pct}%", () => slider.Value = Math.Clamp(Math.Round(pr.def * pct / 100 / 5) * 5, pr.min, pr.max));
+                Describe(P, Btn(row, $"{pct}%", () => slider.Value = Math.Clamp(Math.Round(pr.def * pct / 100 / 5) * 5, pr.min, pr.max)),
+                    $"{pct}% power", pct switch
+                    {
+                        70 => "Quiet and cool. Expect roughly 5–10% less FPS in GPU-heavy games.",
+                        80 => "The usual sweet spot: noticeably cooler and quieter for a few % FPS.",
+                        _ => "A small trim. Hard to notice in FPS, a little less heat.",
+                    } + " Moves the slider; press Apply to use it.");
             pb.Children.Add(msg);
+            if (!_isAdmin) pb.Children.Add(Lock("Needs admin to apply"));
         }
 
         // Fan curve
         if (Nvml.FanCount() > 0)
         {
-            NewCard(wrap, "GPU FAN CURVE", out var fb, 470);
-            var on = new CheckBox { Content = "Use my fan curve (off = the card's own automatic curve)", IsChecked = _cfg.FanCurveOn };
+            Describe(P, NewCard(wrap, "GPU FAN CURVE", out var fb, 470), "GPU fan curve", "Sets fan speed from GPU temperature using your points instead of the card's built-in curve. The safety limits under the curve always apply.");
+            var on = Describe(P, new CheckBox { Content = "Custom fan curve", IsChecked = _cfg.FanCurveOn }, "Custom fan curve", "On: the app sets the fan from your curve every couple of seconds. Off: the card's own automatic curve, as from the factory.");
             fb.Children.Add(on);
-            var status = Para(fb, _cfg.FanCurveOn ? (_fanStatus.Length > 0 ? _fanStatus : "Starting…") : "Off: the card controls its fan.");
+            var status = Para(fb, _cfg.FanCurveOn ? (_fanStatus.Length > 0 ? _fanStatus : "Starting…") : "Off · the card's own curve");
             var canvas = new Canvas { Height = 150, Margin = new Thickness(0, 10, 0, 6), Background = Theme.B("Inset"), ClipToBounds = true };
             fb.Children.Add(canvas);
+            fb.Children.Add(new TextBlock { Text = "Each point: °C on top, fan % below", Style = Res<Style>("Small"), Margin = new Thickness(0, 2, 0, 2) });
             var grid = new UniformGrid { Columns = 5, Margin = new Thickness(0, 4, 0, 0) };
             fb.Children.Add(grid);
             var boxes = new List<(TextBox t, TextBox p)>();
@@ -214,7 +221,7 @@ public partial class MainWindow
                     var lbl = new TextBlock { Text = $"now {Fmt.Deg(gt)} → {CurveAt(_cfg.FanCurve, gt)}%", Foreground = Res<Brush>("Sub"), FontSize = 11 };
                     Canvas.SetLeft(lbl, Math.Min(X(gt) + 4, w - 110)); Canvas.SetTop(lbl, 4); canvas.Children.Add(lbl);
                 }
-                var axis = new TextBlock { Text = "25°C → 95°C   ·   0 → 100%", Foreground = Res<Brush>("Faint"), FontSize = 10 };
+                var axis = new TextBlock { Text = "25–95 °C  ·  0–100 %", Foreground = Res<Brush>("Faint"), FontSize = 11 };
                 Canvas.SetLeft(axis, 4); Canvas.SetTop(axis, h - 16); canvas.Children.Add(axis);
             }
             canvas.SizeChanged += (_, _) => Draw();
@@ -226,7 +233,7 @@ public partial class MainWindow
                     var sp = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
                     var t = new TextBox { Text = p[0].ToString(CultureInfo.InvariantCulture) };
                     var pc = new TextBox { Text = p[1].ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 4, 0, 0) };
-                    sp.Children.Add(new TextBlock { Text = "°C / %", Style = Res<Style>("Small"), FontSize = 10.5 });
+                    t.ToolTip = "Temperature (°C)"; pc.ToolTip = "Fan speed (%)";
                     sp.Children.Add(t); sp.Children.Add(pc);
                     t.LostFocus += (_, _) => Commit(); pc.LostFocus += (_, _) => Commit();
                     grid.Children.Add(sp);
@@ -247,16 +254,24 @@ public partial class MainWindow
             Fill();
             var presets = new WrapPanel();
             fb.Children.Add(presets);
-            void Preset(string name, int[][] c) => Btn(presets, name, () => { _cfg.FanCurve = c.ToList(); _cfg.Save(); _fanSet = -1; Fill(); });
+            void Preset(string name, int[][] c) => Describe(P, Btn(presets, name, () => { _cfg.FanCurve = c.ToList(); _cfg.Save(); _fanSet = -1; Fill(); }), $"{name} curve",
+                name switch
+                {
+                    "Quiet" => "Fans stay at minimum until 50 °C and ramp gently. Runs warmer, best for light games and desktop use.",
+                    "Balanced" => "Starts ramping at 40 °C and reaches full speed at 83 °C. A good default.",
+                    _ => "Aggressive: 40% at idle and full speed by 78 °C. Coolest and loudest.",
+                } + " Fills in the points; tick Custom fan curve to use them.");
             Preset("Quiet", new[] { new[] { 50, range.min }, new[] { 60, 40 }, new[] { 70, 55 }, new[] { 78, 75 }, new[] { 85, 100 } });
             Preset("Balanced", new[] { new[] { 40, range.min }, new[] { 55, 40 }, new[] { 65, 55 }, new[] { 75, 75 }, new[] { 83, 100 } });
             Preset("Cool", new[] { new[] { 35, 40 }, new[] { 50, 55 }, new[] { 60, 70 }, new[] { 70, 85 }, new[] { 78, 100 } });
-            Para(fb, $"The card allows {range.min}% to {range.max}%. Safety: at 87 °C the fan goes to 100% whatever the curve says, and the card's own curve takes over if PC Monitor closes, crashes, or can't read the temperature. (If Windows force-kills PC Monitor the fan stays at its last speed until PC Monitor starts again or the PC restarts.)", null, 11.5, 8);
+            Safety(fb, "At 87 °C the fan goes to 100%, whatever the curve says.", "If the app closes, crashes or loses the temperature, the card's own curve takes over.");
+            More(fb, $"The card allows {range.min}–{range.max}% fan speed.", "If Windows force-kills the app, the fan holds its last speed until the app starts again or the PC restarts.");
+            if (!_isAdmin) fb.Children.Add(Lock("Needs admin to control the fan"));
             on.Click += (_, _) =>
             {
                 _cfg.FanCurveOn = on.IsChecked == true; _cfg.Save(); _fanSet = -1;
-                status.Text = _cfg.FanCurveOn ? "Starting…" : "Off: the card controls its fan.";
-                if (!_isAdmin && _cfg.FanCurveOn) status.Text = "Needs admin rights to take control of the fan.";
+                status.Text = _cfg.FanCurveOn ? "Starting…" : "Off · the card's own curve";
+                if (!_isAdmin && _cfg.FanCurveOn) status.Text = "Waiting for admin rights";
             };
             var t2 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             t2.Tick += (_, _) => { if (TabGpuTune.IsChecked != true) { t2.Stop(); return; } if (_cfg.FanCurveOn && _fanStatus.Length > 0) status.Text = _fanStatus; Draw(); };
@@ -266,11 +281,13 @@ public partial class MainWindow
         // Clock offsets
         if (Nvml.Offsets() is { } of)
         {
-            NewCard(wrap, "CLOCK OFFSETS (OVERCLOCK / UNDERCLOCK)", out var ob, 470);
-            Para(ob, $"Now: core {of.core:+0;-0;0} MHz, memory {of.mem:+0;-0;0} MHz. Add a little at a time and test in games: too much causes crashes or driver resets (which show in Crashes & uptime), never damage. Offsets reset when PC Monitor closes or the PC restarts.", null, 12.5, 0);
+            Describe(P, NewCard(wrap, "CLOCK OFFSETS", out var ob, 470), "Clock offsets", "Shifts the card's clock speeds up or down. Add 15–30 MHz at a time and play for a while. Too high and games crash or the driver resets (logged under Checkup → Crashes); lower it and retest.");
+            Desc(ob, $"Now: core {of.core:+0;-0;0} MHz · memory {of.mem:+0;-0;0} MHz");
             int cMin = Math.Max(of.coreMin, -300), cMax = Math.Min(of.coreMax, 300), mMin = Math.Max(of.memMin, -1000), mMax = Math.Min(of.memMax, 2000);
-            var core = new Slider { Minimum = cMin, Maximum = cMax, Value = of.core, TickFrequency = 15, IsSnapToTickEnabled = true, Margin = new Thickness(0, 10, 0, 0) };
-            var mem = new Slider { Minimum = mMin, Maximum = mMax, Value = of.mem, TickFrequency = 50, IsSnapToTickEnabled = true, Margin = new Thickness(0, 6, 0, 0) };
+            var core = Describe(P, new Slider { Minimum = cMin, Maximum = cMax, Value = of.core, TickFrequency = 15, IsSnapToTickEnabled = true, Margin = new Thickness(0, 10, 0, 0) },
+                "Core offset", "Added to every GPU clock step. +100 to +150 MHz is typical on RTX cards; negative values underclock.");
+            var mem = Describe(P, new Slider { Minimum = mMin, Maximum = mMax, Value = of.mem, TickFrequency = 50, IsSnapToTickEnabled = true, Margin = new Thickness(0, 6, 0, 0) },
+                "Memory offset", "Raises VRAM speed. Gains are small; past the stable point you'll see crashes or artefacts, and some cards slow down from error correction.");
             var cl = new TextBlock { Foreground = Res<Brush>("Fg"), Margin = new Thickness(0, 8, 0, 0) };
             var ml = new TextBlock { Foreground = Res<Brush>("Fg"), Margin = new Thickness(0, 8, 0, 0) };
             void L() { cl.Text = $"Core  {core.Value:+0;-0;0} MHz"; ml.Text = $"Memory  {mem.Value:+0;-0;0} MHz"; }
@@ -281,7 +298,7 @@ public partial class MainWindow
             Btn(row, "Apply", () =>
             {
                 int a = Nvml.SetCoreOffset((int)core.Value), b = Nvml.SetMemOffset((int)mem.Value);
-                msg.Text = a == 0 && b == 0 ? "Applied. Play something demanding for 15+ minutes to check it's stable." : $"Refused: core {Nvml.Err(a)}, memory {Nvml.Err(b)}";
+                msg.Text = a == 0 && b == 0 ? "Applied. Play something demanding for 15 min to check it holds." : $"Refused: core {Nvml.Err(a)}, memory {Nvml.Err(b)}";
                 if (a == 0 && b == 0) { _offsetsApplied = core.Value != 0 || mem.Value != 0; _cfg.CoreOffset = (int)core.Value; _cfg.MemOffset = (int)mem.Value; _cfg.Save(); }
             });
             Btn(row, "Reset to 0", () =>
@@ -292,28 +309,35 @@ public partial class MainWindow
                 _offsetsApplied = false; _cfg.CoreOffset = 0; _cfg.MemOffset = 0; _cfg.Save();
             });
             ob.Children.Add(msg);
-            Para(ob, "GeForce cards have no public way to edit the voltage/frequency curve itself (true undervolting); for that use MSI Afterburner. A lower power limit plus a small core offset gets most of the same benefit.", null, 11.5, 8);
+            Safety(ob, "Offsets reset when the app closes or the PC restarts.");
+            More(ob, "GeForce has no public API for the voltage curve. For a true undervolt use MSI Afterburner; the efficiency preset gets most of the benefit.");
+            if (!_isAdmin) ob.Children.Add(Lock("Needs admin to apply"));
         }
 
         // Undervolt-style preset: GeForce has no public V/F-curve API, so this is the closest safe equivalent.
         if (Nvml.PowerRange() is { } upr && Nvml.Offsets() is { } uof)
         {
-            NewCard(wrap, "EFFICIENCY PRESET (UNDERVOLT-STYLE)", out var ub, 470);
-            Para(ub, "Most RTX owners undervolt for less heat and noise at nearly the same FPS. Without a curve editor, the closest equivalent is a lower power limit plus a small core offset: the card runs at lower voltage but keeps most of its clock speed.", null, 12.5, 0);
+            Describe(P, NewCard(wrap, "EFFICIENCY PRESET", out var ub, 470), "Efficiency preset", "The nearest thing to an undervolt without a curve editor: a lower power limit plus a small core offset, so the card runs at lower voltage and keeps most of its clock.");
             int target = (int)Math.Clamp(Math.Round(upr.def * 0.8 / 5) * 5, upr.min, upr.max);
             int coreUp = Math.Min(120, uof.coreMax);
-            Para(ub, $"Preset: power limit {target} W (80% of {upr.def:0} W) and core +{coreUp} MHz. Nothing changes until you press Apply, and it's undone when PC Monitor closes unless you tick \"apply when PC Monitor starts\".", Res<Brush>("Fg"), 12.5, 6);
+            var eff = new TextBlock { Style = Res<Style>("Big") };
+            eff.Inlines.Add(new System.Windows.Documents.Run($"{target}"));
+            eff.Inlines.Add(new System.Windows.Documents.Run(" W   ") { FontSize = 13, Foreground = Res<Brush>("Sub") });
+            eff.Inlines.Add(new System.Windows.Documents.Run($"+{coreUp}"));
+            eff.Inlines.Add(new System.Windows.Documents.Run(" MHz") { FontSize = 13, Foreground = Res<Brush>("Sub") });
+            ub.Children.Add(eff);
+            Desc(ub, $"80% power, small core bump. Less heat and noise, nearly the same FPS.");
             var umsg = new TextBlock { Style = Res<Style>("Small"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
             var urow = new WrapPanel(); ub.Children.Add(urow);
-            Btn(urow, "Apply preset", () =>
+            Primary(Btn(urow, "Apply preset", () =>
             {
                 int a = Nvml.SetPowerLimit(target), b = Nvml.SetCoreOffset(coreUp);
                 if (a == 0) { _cfg.GpuPowerLimitW = target; _powerApplied = true; }
                 if (b == 0) { _cfg.CoreOffset = coreUp; _offsetsApplied = true; }
                 _cfg.Save();
-                umsg.Text = a == 0 && b == 0 ? "Applied. Now check it: play a demanding game for 15 minutes (or use Checkup → Stress test → Record only). If a game crashes or the driver resets, lower the core offset."
+                umsg.Text = a == 0 && b == 0 ? "Applied. Play something demanding for 15 min. If it crashes, lower the core offset."
                                              : $"Refused: power {Nvml.Err(a)}, core {Nvml.Err(b)}";
-            });
+            }));
             Btn(urow, "Back to stock", () =>
             {
                 int a = Nvml.SetPowerLimit(upr.def), b = Nvml.SetCoreOffset(0);
@@ -322,18 +346,20 @@ public partial class MainWindow
                 _cfg.Save();
                 umsg.Text = a == 0 && b == 0 ? "Back to stock." : $"Refused: power {Nvml.Err(a)}, core {Nvml.Err(b)}";
             });
-            Btn(urow, "Open stress test", () => TabStress.IsChecked = true);
+            Btn(urow, "Stress test", () => TabStress.IsChecked = true);
             ub.Children.Add(umsg);
+            if (!_isAdmin) ub.Children.Add(Lock("Needs admin to apply"));
         }
 
         if (Nvml.Missing.Count > 0)
-            Para(_gpuPage, "Your NVIDIA driver doesn't have: " + string.Join(", ", Nvml.Missing) + ". The settings that need them are hidden or refused; a newer driver usually adds them.", Warm, 12, 8).Margin = new Thickness(8, 8, 8, 0);
+            Para(_gpuPage, "This driver lacks " + string.Join(", ", Nvml.Missing) + ". Those settings are hidden; a newer driver usually adds them.", Warm, 12, 8).Margin = new Thickness(8, 8, 8, 0);
 
         NewCard(_gpuPage, "", out var sb);
-        var atStart = new CheckBox { Content = "Apply my power limit and clock offsets when PC Monitor starts", IsChecked = _cfg.ApplyTuningAtStart };
+        var atStart = Describe(P, new CheckBox { Content = "Apply power limit and offsets at startup", IsChecked = _cfg.ApplyTuningAtStart }, "Apply at startup",
+            "Off: every restart of the app or the PC goes back to stock, so a bad setting can't stick. Turn on once you've played with your settings for a while.");
         atStart.Click += (_, _) => { _cfg.ApplyTuningAtStart = atStart.IsChecked == true; _cfg.Save(); };
         sb.Children.Add(atStart);
-        Para(sb, "Off by default: if a setting turns out unstable, a restart gets you back to stock.", null, 11.5);
+        Para(sb, "Leave off until you're sure the settings are stable; a restart then always gets you back to stock.", null, 12, 4);
     }
 
     // ----------------------------------------------------------- displays page
@@ -381,11 +407,14 @@ public partial class MainWindow
     void BuildGameMode()
     {
         _gamePage.Children.Clear();
-        NewCard(_gamePage, "", out var hb);
-        hb.Children.Add(new TextBlock { Text = _gameModeOn ? "Game mode is on" : "Game mode is off", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = _gameModeOn ? Res<Brush>("GpuAccent") : Res<Brush>("Fg") });
-        Para(hb, "Game mode starts by itself with a game session (an app in front using the GPU heavily for 30 seconds) and undoes everything when the game closes. Pick what it does below.");
+        NewCard(_gamePage, "", out var hb, help: "A game session starts when an app in front uses the GPU heavily for 30 seconds, or runs from a game library folder. Everything below is undone when the game closes.", hero: true);
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(new TextBlock { Text = "Game mode", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Res<Brush>("Fg"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        head.Children.Add(Chip(_gameModeOn ? "On" : "Off", _gameModeOn ? Res<Brush>("GpuAccent") : Res<Brush>("Sub")));
+        hb.Children.Add(head);
+        Desc(hb, "Turns on with every game and undoes itself when you quit.");
         var hr = new WrapPanel(); hb.Children.Add(hr);
-        Btn(hr, _gameModeOn ? "Stop now" : "Start now (no game needed)", () => { if (_gameModeOn) GameModeOff(); else GameModeOn(null); BuildGameMode(); });
+        Btn(hr, _gameModeOn ? "Stop now" : "Start now", () => { if (_gameModeOn) GameModeOff(); else GameModeOn(null); BuildGameMode(); });
 
         NewCard(_gamePage, "WHILE PLAYING", out var b);
         CheckBox Opt(string text, bool val, Action<bool> set)
@@ -395,15 +424,18 @@ public partial class MainWindow
             b.Children.Add(c);
             return c;
         }
-        Opt("Switch the power plan to:", _cfg.GameAutoPlan, v => _cfg.GameAutoPlan = v);
+        Opt("Switch power plan to", _cfg.GameAutoPlan, v => _cfg.GameAutoPlan = v);
         var planHost = new WrapPanel { Margin = new Thickness(24, 4, 0, 0) };
         b.Children.Add(planHost);
         var plans = PowerPlans.List();
         if (string.IsNullOrEmpty(_cfg.GamePlan)) _cfg.GamePlan = (PowerPlans.Find(plans, "High performance") ?? plans.FirstOrDefault())?.Id.ToString() ?? "";
         Choices(planHost, plans.Select(p => (p.Name, p.Id.ToString())), _cfg.GamePlan, v => { _cfg.GamePlan = v; _cfg.Save(); });
-        Opt("Turn on the overlay (and off again afterwards)", _cfg.GameAutoOverlay, v => _cfg.GameAutoOverlay = v);
-        Opt("Give the game high CPU priority", _cfg.GameHighPriority, v => _cfg.GameHighPriority = v);
-        Para(b, "Lower the priority of these apps so they don't steal CPU time from the game (they keep running):", Res<Brush>("Fg"), 12.5, 12);
+        Opt("Show the overlay", _cfg.GameAutoOverlay, v => _cfg.GameAutoOverlay = v);
+        Opt("High CPU priority for the game", _cfg.GameHighPriority, v => _cfg.GameHighPriority = v);
+        var lowerRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+        lowerRow.Children.Add(new TextBlock { Text = "Lower priority while playing", Foreground = Res<Brush>("Fg"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+        lowerRow.Children.Add(HelpIcon("Good picks: browsers, launchers (Steam, Epic, EA), cloud sync, Discord when you're not in a call. They keep running, just behind the game. Leave Explorer, the taskbar and text input alone or alt-tab and chat get laggy."));
+        b.Children.Add(lowerRow);
         var appsHost = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         b.Children.Add(appsHost);
         foreach (var a in _cfg.GameLowerApps.ToList())
@@ -432,7 +464,6 @@ public partial class MainWindow
             _cfg.GameLowerApps.Add(n); _cfg.Save(); BuildGameMode();
         };
         addRow.Children.Add(add);
-        Para(b, "Good candidates: browsers, launchers (Steam, Epic, EA), cloud sync (MEGAsync, OneDrive), Discord if you're not in a call. Leave Windows' own parts (Explorer, the taskbar, text input) alone: lowering them makes alt-tab and chat laggy.", null, 11.5, 8);
         LatencyCard(_gamePage);
     }
 

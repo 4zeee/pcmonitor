@@ -2,7 +2,7 @@
 
 A hardware monitor and gaming companion for Windows. It shows live sensors on one dashboard, tracks game sessions on its own, and draws an FPS overlay. A Checkup page explains in plain English what's holding your PC back.
 
-Built with WPF on .NET 9, on top of [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
+Built with WPF on .NET 10, on top of [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
 ## Install
 
@@ -73,12 +73,11 @@ The test hooks don't take over from a copy that's already running. Errors go to 
 
 ## Known limits
 
-- **Sensor library version:** it's pinned to LibreHardwareMonitorLib 0.9.7-pre784. pre785 and later need .NET 10: their System.* 11.0 packages make `Computer.Open` throw on .NET 9. Move to `net10.0-windows` before updating.
+- **Sensor library version:** LibreHardwareMonitorLib 0.9.7-pre785, the newest build. Newer builds mostly add support for new chips; update it and check a `--dump` as admin before shipping.
 - **Some motherboard fan chips** (for example the Nuvoton NCT6701D on ASUS B850 boards) are detected but not yet read by any library version. Their fans and voltages are hidden rather than shown as placeholders.
 - **RTX 50-series cards** don't report a hot spot temperature.
 - **Without admin rights**, per-core clocks, CPU and board temperatures, fans, SMART data and FPS aren't available.
 - **GPU tuning** is NVIDIA-only. AMD and Intel cards are monitored but not tuned. GeForce has no public voltage/frequency-curve API, so true undervolting still needs MSI Afterburner.
 - **Frame generation:** PresentMon 2.6 can't tell NVIDIA DLSS frame-generated frames from real ones, so with frame generation on, FPS includes generated frames.
 - **Ryzen power limits** (PPT/TDC/EDC) aren't exposed by the sensor library, so the CPU "limited by" only knows about heat.
-- **.NET 9** is a short-term-support release: check its support status, and plan the move to .NET 10, which also unlocks newer sensor-library builds (see above).
 - **Per-process GPU use** is the busiest GPU engine for that process, as in Task Manager.

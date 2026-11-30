@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -131,6 +131,8 @@ public sealed class AppSettings
     public bool Compact { get; set; }
     public System.Collections.Generic.List<string> Pins { get; set; } = new();
     public bool FirstRunDone { get; set; }
+    /// <summary>The "no admin rights" banner on Home was closed; the sidebar status still says Limited.</summary>
+    public bool AdminBannerHidden { get; set; }
     public string LastSeenVersion { get; set; } = "";
     public string LastDriver { get; set; } = "";
     public DateTime DriverChangedAt { get; set; }
@@ -142,7 +144,7 @@ public sealed class AppSettings
     public System.Collections.Generic.List<WidgetDef> Widgets { get; set; } = new();
 
     // Look
-    public string Accent { get; set; } = "#8B7CFF";
+    public string Accent { get; set; } = "#4C8DFF";
     public string Theme { get; set; } = "Dark";
     public double UiScale { get; set; } = 1.0;
 

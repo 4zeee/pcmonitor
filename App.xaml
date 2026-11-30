@@ -1,22 +1,47 @@
 ﻿<Application x:Class="PCMonitor.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:PCMonitor"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+
+        <!-- Live numbers use a monospace face so digits don't jump as they change. -->
+        <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+        <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <Style x:Key="CardStyle" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource Card}"/>
             <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="18,14"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="20,16"/>
             <Setter Property="Margin" Value="6"/>
+        </Style>
+        <!-- The few cards that matter most on a page get the accent-lit edge. -->
+        <Style x:Key="HeroCard" TargetType="Border" BasedOn="{StaticResource CardStyle}">
+            <Setter Property="BorderBrush" Value="{StaticResource CardEdge}"/>
         </Style>
 
         <Style x:Key="CardTitle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Sub}"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <!-- One-line description under a card title. -->
+        <Style x:Key="Desc" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="MaxWidth" Value="680"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+        <Style x:Key="Icon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="CardName" TargetType="TextBlock">
@@ -29,9 +54,9 @@
 
         <Style x:Key="Big" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Fg}"/>
-            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontSize" Value="23"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+            <Setter Property="FontFamily" Value="{StaticResource Mono}"/>
         </Style>
 
         <Style x:Key="Small" TargetType="TextBlock">
@@ -47,12 +72,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" CornerRadius="8" Padding="14,6" Background="Transparent">
+                        <Border x:Name="b" CornerRadius="3" Padding="14,6" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource SegmentOn}"/>
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource NavOnWash}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                 <Setter Property="Foreground" Value="{StaticResource Fg}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -79,10 +105,18 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" CornerRadius="7" Padding="10,5" Margin="0,0" Background="Transparent">
+                        <Border x:Name="b" CornerRadius="3" Padding="10,5" Margin="0,0" Background="Transparent">
                             <Grid>
-                                <Border x:Name="bar" Width="3" CornerRadius="1.5" Background="{StaticResource CpuAccent}" HorizontalAlignment="Left" Margin="-6,2,0,2" Visibility="Hidden"/>
-                                <ContentPresenter Margin="4,0,0,0"/>
+                                <Border x:Name="bar" Width="2" Background="{StaticResource Accent}" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Hidden">
+                                    <Border.Effect>
+                                        <DropShadowEffect ShadowDepth="0" BlurRadius="10" Opacity="0.9" Color="{Binding Color, Source={StaticResource Accent}}"/>
+                                    </Border.Effect>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="4,0,0,0">
+                                    <TextBlock x:Name="icon" Text="{Binding (local:NavIcon.Glyph), RelativeSource={RelativeSource TemplatedParent}}" FontFamily="{StaticResource Icons}"
+                                               FontSize="15" Width="26" VerticalAlignment="Center" Foreground="{StaticResource Faint}"/>
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -91,14 +125,16 @@
                                 <Setter Property="Foreground" Value="{StaticResource Fg}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource NavOn}"/>
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource NavOnWash}"/>
                                 <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="icon" Property="Foreground" Value="{StaticResource Accent}"/>
                                 <Setter Property="Foreground" Value="{StaticResource Fg}"/>
                             </Trigger>
                             <!-- A group's sidebar entry stays lit while one of its other tabs is open. -->
                             <Trigger Property="Tag" Value="on">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource NavOn}"/>
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource NavOnWash}"/>
                                 <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="icon" Property="Foreground" Value="{StaticResource Accent}"/>
                                 <Setter Property="Foreground" Value="{StaticResource Fg}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -114,22 +150,72 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ButtonBase">
-                        <Border x:Name="b" CornerRadius="8" Padding="12,6" Background="{StaticResource Control}" BorderBrush="{StaticResource ControlBorder}" BorderThickness="1">
+                        <Border x:Name="b" CornerRadius="4" Padding="12,6" Background="{StaticResource Control}" BorderBrush="{StaticResource ControlBorder}" BorderThickness="1">
                             <ContentPresenter HorizontalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="{StaticResource ControlHover}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource AccentGlow}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource AccentSoft}"/>
                             </Trigger>
                             <Trigger Property="ToggleButton.IsChecked" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="{StaticResource ControlOn}"/>
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource CpuAccent}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The one main action in a view: filled with the accent. -->
+        <Style x:Key="Primary" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource OnAccent}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="4" Padding="14,6" Background="{StaticResource Accent}" BorderThickness="0">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.88"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Low-key actions (edit, delete, more): text or an icon only. -->
+        <Style x:Key="Ghost" TargetType="ButtonBase">
+            <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border x:Name="b" CornerRadius="4" Padding="6,4" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource ControlHover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource ControlHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Sortable column header -->
         <Style x:Key="HeaderBtn" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource Sub}"/>
@@ -154,17 +240,17 @@
         <Style TargetType="TextBox">
             <Setter Property="Foreground" Value="{StaticResource Fg}"/>
             <Setter Property="CaretBrush" Value="{StaticResource Fg}"/>
-            <Setter Property="SelectionBrush" Value="{StaticResource CpuAccent}"/>
+            <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="b" Background="{StaticResource Inset}" BorderBrush="{StaticResource ControlBorder}" BorderThickness="1" CornerRadius="7" Padding="8,5">
+                        <Border x:Name="b" Background="{StaticResource Inset}" BorderBrush="{StaticResource ControlBorder}" BorderThickness="1" CornerRadius="4" Padding="8,5">
                             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource CpuAccent}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -180,15 +266,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <Border x:Name="box" Width="16" Height="16" CornerRadius="4" Background="{StaticResource Inset}" BorderBrush="{StaticResource CheckBorder}" BorderThickness="1" VerticalAlignment="Center">
+                            <Border x:Name="box" Width="16" Height="16" CornerRadius="2" Background="{StaticResource Inset}" BorderBrush="{StaticResource CheckBorder}" BorderThickness="1" VerticalAlignment="Center">
                                 <Path x:Name="tick" Data="M3,8 L6.5,11.5 L13,4.5" Stroke="{StaticResource OnAccent}" StrokeThickness="2" Visibility="Collapsed"/>
                             </Border>
                             <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="box" Property="Background" Value="{StaticResource CpuAccent}"/>
-                                <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource CpuAccent}"/>
+                                <Setter TargetName="box" Property="Background" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                 <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -202,7 +288,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border CornerRadius="3" Background="{StaticResource Thumb}"/>
+                        <Border CornerRadius="1" Background="{StaticResource Thumb}"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

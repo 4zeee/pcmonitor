@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
@@ -48,7 +48,7 @@ public partial class MainWindow
     {
         var week = all.Where(x => x.Start > DateTime.Now.AddDays(-7)).ToList();
         if (week.Count < 2) return;
-        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) };
+        var box = new Border { Background = Res<Brush>("Raised"), CornerRadius = new CornerRadius(5), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) };
         var sp = new StackPanel(); box.Child = sp;
         sp.Children.Add(new TextBlock { Text = "THIS WEEK'S HIGHLIGHTS", Style = Res<Style>("CardTitle") });
         var longest = week.OrderByDescending(x => x.Minutes).First();
@@ -67,32 +67,33 @@ public partial class MainWindow
 
     void LatencyCard(Panel host)
     {
-        NewCard(host, "LOW LATENCY AND SMOOTHNESS", out var b);
+        NewCard(host, "LOW LATENCY SETUP", out var b, help: "These settings live in the graphics driver, which other apps can't read, so this is a checklist rather than a switch.");
         int hz = MaxRefresh() ?? 60;
         int cap = hz - Math.Max(3, hz / 40); // a few FPS under the refresh rate keeps variable refresh active
         string gpu = _last?.GpuName ?? "";
         bool amd = gpu.Contains("Radeon", StringComparison.OrdinalIgnoreCase) || gpu.StartsWith("AMD", StringComparison.OrdinalIgnoreCase);
         bool intel = gpu.Contains("Intel", StringComparison.OrdinalIgnoreCase) || gpu.Contains("Arc", StringComparison.OrdinalIgnoreCase);
-        Para(b, $"These live in the graphics driver's own settings, which other apps can't read, so here's the recommended setup for a {hz} Hz monitor with variable refresh (G-Sync / FreeSync):", null, 12.5, 0);
+        Desc(b, $"For your {hz} Hz monitor with {(amd ? "FreeSync" : intel ? "Adaptive Sync" : "G-Sync")}: cap at {cap} FPS.");
         string[] lines = amd ? new[]
         {
-            "In games with AMD Anti-Lag 2: turn it on. It cuts input lag the most.",
-            "AMD Software → Display: turn on AMD FreeSync for this monitor.",
-            $"AMD Software → Gaming → Graphics: Radeon Anti-Lag on, Wait for Vertical Refresh off, Frame Rate Target Control at {cap} FPS.",
-            $"In games: V-Sync off. Capping a few FPS under {hz} keeps FreeSync active and avoids tearing and lag spikes.",
+            "Anti-Lag 2 on in games that have it.",
+            "AMD Software → Display: FreeSync on.",
+            $"AMD Software → Graphics: Anti-Lag on, Wait for Vertical Refresh off, Frame Rate Target {cap}.",
+            $"In games: V-Sync off. The {cap} FPS cap keeps FreeSync working without tearing.",
         } : intel ? new[]
         {
-            "In games with Intel XeLL or a low-latency option: turn it on.",
-            "Intel Graphics Software → Display: turn on Adaptive Sync for this monitor.",
-            $"Cap the frame rate a few FPS under {hz} (in the game, or with Intel's frame limiter) so Adaptive Sync stays active.",
+            "XeLL or the game's low-latency option on.",
+            "Intel Graphics Software → Display: Adaptive Sync on.",
+            $"Cap at {cap} FPS in the game or with Intel's limiter so Adaptive Sync stays on.",
         } : new[]
         {
-            "In games with NVIDIA Reflex: turn it on (On + Boost if you're CPU-limited). It cuts input lag the most.",
-            "NVIDIA Control Panel → Set up G-SYNC: enable for full screen and windowed mode.",
-            $"NVIDIA Control Panel → Manage 3D settings: Vertical sync On, Low Latency Mode On (Ultra only for games without Reflex), Max frame rate {cap}.",
-            $"In games: V-Sync off (the driver handles it). Capping a few FPS under {hz} keeps G-Sync active and avoids tearing and lag spikes.",
+            "Reflex on in games that have it; On + Boost when CPU-bound.",
+            "Control Panel → Set up G-SYNC: full screen and windowed.",
+            $"Control Panel → Manage 3D settings: V-Sync On, Low Latency On (Ultra for games without Reflex), Max frame rate {cap}.",
+            $"In games: V-Sync off. The {cap} FPS cap keeps G-Sync working without tearing.",
         };
-        foreach (var line in lines) Para(b, "• " + line, Res<Brush>("Fg"), 12.5, 6);
+        Para(b, "• " + lines[0], Res<Brush>("Fg"), 12.5, 6);
+        More(b, lines.Skip(1).Select(l => "• " + l).ToArray());
         if (amd) Btn(b, "Open AMD Software", () => Open("shell:AppsFolder\\AdvancedMicroDevicesInc-RSXCM_fhmx3h6dzfmvj!App"));
         else if (!intel) Btn(b, "Open NVIDIA Control Panel", () => Open("shell:AppsFolder\\NVIDIACorp.NVIDIAControlPanel_56jk4scgqyzce!NVIDIACorp.NVIDIAControlPanel"));
     }
@@ -195,7 +196,7 @@ public partial class MainWindow
     void LagTestCard(Panel host)
     {
         NewCard(host, "LAG UNDER LOAD (BUFFERBLOAT)", out var b, 440);
-        var res = Para(b, "Measures ping while the connection is busy downloading. If it shoots up, games lag whenever someone streams or a download runs. Takes about 20 seconds.", null, 12.5, 0);
+        var res = Para(b, "Ping while the line is busy downloading. A big jump means games lag whenever someone streams. About 20 s.", null, 12.5, 0);
         Btn(b, "Run lag test", async () =>
         {
             res.Foreground = Res<Brush>("Fg");
@@ -214,7 +215,7 @@ public partial class MainWindow
                 double Med(List<double> l) { var s = l.OrderBy(x => x).ToList(); return s[s.Count / 2]; }
                 double i0 = Med(idle), b0 = Med(busy), d = b0 - i0;
                 string grade = d < 5 ? "A+" : d < 30 ? "A" : d < 60 ? "B" : d < 200 ? "C" : "F";
-                res.Text = $"Grade {grade}: idle {i0:0} ms, under load {b0:0} ms (+{Math.Max(0, d):0} ms)." + (d >= 60 ? " Turn on SQM / Smart Queue (or QoS) in your router settings to fix this." : " Your connection stays responsive under load.");
+                res.Text = $"Grade {grade}: idle {i0:0} ms, under load {b0:0} ms (+{Math.Max(0, d):0} ms)." + (d >= 60 ? " Turn on SQM, Smart Queue or QoS in the router." : "");
                 res.Foreground = d >= 60 ? Warm : Res<Brush>("GpuAccent");
             }
             catch (Exception e) { res.Text = "Test failed: " + e.Message; }

@@ -2,22 +2,21 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>PCMonitor</AssemblyName>
     <RootNamespace>PCMonitor</RootNamespace>
-    <Version>3.3.0</Version>
+    <Version>3.5.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- pre785 moved to System.* 11.0 packages, which need .NET 10 and make Computer.Open throw on .NET 9,
-         so stay on pre784 until the app targets net10. No version reads the NCT6701D (ASUS B850) fans yet
-         (checked with admin on 2026-11-25): the chip is detected but returns placeholders. -->
-    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.7-pre784" />
+    <!-- No version reads the NCT6701D (ASUS B850) fans yet (checked with admin on 2026-11-25):
+         the chip is detected but returns placeholders. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.7-pre785" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.16" />
   </ItemGroup>
 
