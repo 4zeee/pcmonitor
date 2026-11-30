@@ -22,6 +22,10 @@ public static class Changelog
 {
     public static readonly Dictionary<string, string[]> Notes = new()
     {
+        ["3.5.2"] = new[]
+        {
+            "Fixed: Start with Windows couldn't install into Program Files when the app was run from the single-file download.",
+        },
         ["3.5.1"] = new[]
         {
             "GPU tuning and Overlay explain whatever you hover or tab to in a panel on the right.",

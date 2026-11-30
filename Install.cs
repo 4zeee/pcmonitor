@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -66,40 +66,55 @@ public static class AppPaths
     }
 
     /// <summary>
-    /// Only the app's own files: the exe, its DLLs and config next to it, the native-library folders and PresentMon in tools.
+    /// Only the app's own files: the exe, PresentMon in tools and, for a multi-file build (one with PCMonitor.dll beside the exe),
+    /// its DLLs, config and native-library folders. A single-file build needs nothing else, so stray DLLs in Downloads stay put.
     /// If someone unzipped PC Monitor straight into Downloads, installing must not drag the rest of Downloads into Program Files.
     /// </summary>
-    public static bool IsAppFile(string rel)
+    public static bool IsAppFile(string rel, bool multiFile = true)
     {
         string[] parts = rel.Split('\\');
         if (parts.Length == 1)
             return parts[0].Equals("PCMonitor.exe", StringComparison.OrdinalIgnoreCase)
-                || parts[0].EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                || parts[0].EndsWith(".runtimeconfig.json", StringComparison.OrdinalIgnoreCase)
-                || parts[0].EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase);
+                || multiFile && (parts[0].EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                    || parts[0].EndsWith(".runtimeconfig.json", StringComparison.OrdinalIgnoreCase)
+                    || parts[0].EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase));
         string top = parts[0].ToLowerInvariant();
         if (top == "tools")
             return parts.Length == 2 && parts[1].StartsWith("PresentMon", StringComparison.OrdinalIgnoreCase) && parts[1].EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-        return top is "amd64" or "x86" or "x64" or "arm64" or "runtimes" && rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        return multiFile && top is "amd64" or "x86" or "x64" or "arm64" or "runtimes" && rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Copies the app's files (see <see cref="IsAppFile"/>) into another folder.</summary>
-    public static void CopyFolder(string from, string to)
+    /// <summary>
+    /// Copies the app into another folder. The running exe always goes in as PCMonitor.exe, whatever it was called
+    /// (the single-file download is named PCMonitor-x.y.z-win-x64.exe); other files follow <see cref="IsAppFile"/>.
+    /// </summary>
+    public static void CopyFolder(string from, string to, string? exe = null)
     {
         from = Path.GetFullPath(from).TrimEnd('\\'); to = Path.GetFullPath(to).TrimEnd('\\');
         Directory.CreateDirectory(to);
+        exe ??= Environment.ProcessPath;
+        bool multiFile = File.Exists(Path.Combine(from, "PCMonitor.dll"));
+        if (exe != null && File.Exists(exe)) CopyWithRetry(exe, Path.Combine(to, "PCMonitor.exe"));
         var opts = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true };
         foreach (var file in Directory.EnumerateFiles(from, "*", opts))
         {
             string rel = file[(from.Length + 1)..];
-            if (!IsAppFile(rel)) continue;
+            if (!IsAppFile(rel, multiFile)) continue;
+            if (exe != null && string.Equals(Path.GetFullPath(file), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) continue;
+            if (rel.Equals("PCMonitor.exe", StringComparison.OrdinalIgnoreCase) && exe != null) continue; // the running exe is the one to install
             string dest = Path.Combine(to, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            for (int attempt = 0; ; attempt++)
-            {
-                try { File.Copy(file, dest, true); break; }
-                catch (IOException) when (attempt < 10) { Thread.Sleep(500); } // the old copy may still be closing
-            }
+            CopyWithRetry(file, dest);
+        }
+        if (!File.Exists(Path.Combine(to, "PCMonitor.exe"))) throw new FileNotFoundException("PCMonitor.exe wasn't copied to " + to);
+    }
+
+    static void CopyWithRetry(string file, string dest)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { File.Copy(file, dest, true); return; }
+            catch (IOException) when (attempt < 10) { Thread.Sleep(500); } // the old copy may still be closing
         }
     }
 

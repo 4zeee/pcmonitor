@@ -352,6 +352,20 @@ public static class SelfTest
             Check("not another program", !AppPaths.IsAppFile("SomeInstaller.exe"));
             Check("not a random subfolder", !AppPaths.IsAppFile(@"Games\thing.dll"));
             Check("not other tools", !AppPaths.IsAppFile(@"tools\evil.exe"));
+            Check("single-file build leaves stray DLLs", !AppPaths.IsAppFile("random.dll", multiFile: false) && AppPaths.IsAppFile(@"tools\PresentMon-2.6.0-x64.exe", multiFile: false));
+            // The single-file download has a versioned name; installing must still produce PCMonitor.exe.
+            var src = Path.Combine(Path.GetTempPath(), "pcm-copy-" + Guid.NewGuid().ToString("N"));
+            var dst = Path.Combine(Path.GetTempPath(), "pcm-copy-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(src);
+                string renamed = Path.Combine(src, "PCMonitor-9.9.9-win-x64.exe");
+                File.WriteAllText(renamed, "exe");
+                File.WriteAllText(Path.Combine(src, "stray.dll"), "x");
+                AppPaths.CopyFolder(src, dst, renamed);
+                Check("renamed exe installs as PCMonitor.exe", File.Exists(Path.Combine(dst, "PCMonitor.exe")) && !File.Exists(Path.Combine(dst, "stray.dll")));
+            }
+            finally { try { Directory.Delete(src, true); Directory.Delete(dst, true); } catch (IOException) { } }
         });
 
         // Lets a build script check that a failing run really exits non-zero.

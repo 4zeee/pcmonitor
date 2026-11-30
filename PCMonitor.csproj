@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>PCMonitor</AssemblyName>
     <RootNamespace>PCMonitor</RootNamespace>
-    <Version>3.5.1</Version>
+    <Version>3.5.2</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
