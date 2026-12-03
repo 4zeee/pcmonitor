@@ -393,11 +393,16 @@ public partial class MainWindow
             else Add(Status.Good, $"RAM at {run} MT/s" + (_sys.RatedMts is int r ? $" (rated {r})" : ""), "");
         }
 
-        // Displays
+        // An NVIDIA GPU Windows knows about but nothing can read.
+        if (s is { GpuNoteTitle.Length: > 0 })
+            Add(Status.Warn, s.GpuNoteTitle, s.GpuNoteDetail, ("Device Manager", () => Open("devmgmt.msc")));
+
+        // Displays. Laptops drive their own screen from the built-in graphics by design, so only desktops get the cable check.
         var nvidia = !string.IsNullOrEmpty(s?.GpuName) && s!.GpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
+        bool desktop = Battery() == null;
         foreach (var d in displays.Where(d => !d.IsVirtual))
         {
-            if (nvidia && !d.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase))
+            if (nvidia && desktop && !d.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase))
                 Add(Status.Bad, $"{d.Name} is plugged into the motherboard, not the graphics card",
                     $"Driven by {d.Adapter}, so games on it run on the built-in graphics. Move the cable to the {s!.GpuName}.");
             if (d.MaxHz > d.Hz + 1)

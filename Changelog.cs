@@ -22,6 +22,16 @@ public static class Changelog
 {
     public static readonly Dictionary<string, string[]> Notes = new()
     {
+        ["3.5.4"] = new[]
+        {
+            "Has its own icon, and adds desktop and Start menu shortcuts after installing. Settings has an Add desktop shortcut button if you deleted it.",
+            "With Start with Windows on, the shortcut opens the app with admin rights and no UAC prompt.",
+            "Install PawnIO button: downloads PawnIO's official installer, checks it's signed by PawnIO's developer and runs it.",
+            "The zip now includes PresentMon, so FPS works without a separate download.",
+            "Laptops: if the sensor library misses the NVIDIA GPU, it's read from NVIDIA's driver instead. If it can't be read at all, Home and Checkup say why, for example when the laptop's GPU mode has switched it off.",
+            "Laptops no longer get told their screen is plugged into the motherboard.",
+            "Laptops: the NVIDIA GPU's sensors are only read while something is using it, so the app doesn't keep it awake and drain the battery. While it's idle, load and VRAM still come from Windows.",
+        },
         ["3.5.3"] = new[]
         {
             "Updates itself: checks GitHub every 12 hours, downloads a new version in the background, and offers Restart to update once its signature checks out. Settings → Updates.",

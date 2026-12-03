@@ -1,4 +1,4 @@
-# PC Monitor
+﻿# PC Monitor
 
 A hardware monitor and gaming companion for Windows. It shows live sensors on one dashboard, tracks game sessions on its own, and draws an FPS overlay. A Checkup page explains in plain English what's holding your PC back.
 
@@ -8,7 +8,7 @@ Built with WPF on .NET 10, on top of [LibreHardwareMonitorLib](https://github.co
 
 1. Download `PCMonitor-<version>-win-x64.zip` from Releases and unzip it anywhere. It's self-contained, so you don't need to install .NET.
 2. Run `PCMonitor.exe`. Windows SmartScreen may warn you because the exe isn't code-signed. Choose **More info → Run anyway**.
-3. For CPU temperature, clocks and fan sensors, install the [PawnIO](https://pawnio.eu/) driver (`winget install namazso.PawnIO`).
+3. For CPU temperature, clocks and fan sensors, click **Install PawnIO** on the Home banner. It downloads the [PawnIO](https://pawnio.eu/) driver's official installer and runs it only if it's signed by PawnIO's developer.
 4. Most sensors need admin rights. Use **Restart as admin**, or turn on **Settings → Start with Windows**. That option offers to install the app into Program Files and start it as admin at sign-in (see [Security](#security)).
 
 Requires 64-bit Windows 10 or 11. It has mainly been tested on one PC (Ryzen 7000, RTX 50, ASUS AM5 board), so reports from other hardware are welcome. **Settings → Report a problem** copies a short report to your clipboard.
@@ -24,7 +24,7 @@ Requires 64-bit Windows 10 or 11. It has mainly been tested on one PC (Ryzen 700
 - **Sessions & benchmarks:** every game you play is recorded by itself, including light games that barely use the GPU (anything run from a Steam, Epic, EA, Xbox or Riot folder). Each session keeps average and max temperatures, power, VRAM peak, FPS with 1% and 0.1% lows computed from **every frame**, a timeline of FPS and temperatures, and how much of the time heat or power held the hardware back.
 - **Benchmarks** (Ctrl+Alt+B): record until you stop, or exactly 30 / 60 s. Every frame is saved as CSV in Documents\PCMonitor\Benchmarks; tick two runs to see their frame-time graphs and percentile curves side by side.
 - **Overlay** (Ctrl+Alt+O): click-through, refreshed 4 times a second, on any monitor. FPS with 1% low (and the FPS actually shown when it differs), frame-time graph, stutters, CPU- or GPU-bound, click-to-photon latency, temperatures, clocks, VRAM, RAM, power, ping with jitter, session timer. Styles, sizes, corners or drag anywhere, FPS target colours, auto-hide and per-game layouts. Shows over borderless and windowed games; exclusive fullscreen covers it. Widgets for a second screen live on the same page.
-- **FPS** comes from Intel's [PresentMon](https://github.com/GameTechDev/PresentMon) 2 (MIT licence). **Settings → Download PresentMon** fetches version 2.6.0 from Intel's GitHub and keeps it only if it matches the published hash or carries Intel's signature. PC Monitor reads PresentMon's columns by name: frame time, whether each frame was displayed, GPU busy time (to tell CPU-bound from GPU-bound) and click-to-photon latency. Stutters are frames over twice the moving median of the frames around them. The 1% low is the average FPS of the slowest 1% of frames, everywhere.
+- **FPS** comes from Intel's [PresentMon](https://github.com/GameTechDev/PresentMon) 2 (MIT licence). The zip includes it in `tools`. With the single exe, **Settings → Download PresentMon** fetches version 2.6.0 from Intel's GitHub and keeps it only if it matches the published hash or carries Intel's signature. PC Monitor reads PresentMon's columns by name: frame time, whether each frame was displayed, GPU busy time (to tell CPU-bound from GPU-bound) and click-to-photon latency. Stutters are frames over twice the moving median of the frames around them. The 1% low is the average FPS of the slowest 1% of frames, everywhere.
 
 **Performance**
 - **Profiles & game mode** (tabs): one-click setups (Quiet, Gaming, Max), rules such as "quiet at night", "when OBS runs" or "when the GPU is over 80 °C", and game mode (power plan, game priority, lowering apps you pick while a game runs).
@@ -48,6 +48,8 @@ Requires 64-bit Windows 10 or 11. It has mainly been tested on one PC (Ryzen 700
 No accounts, no telemetry. The app only connects to the internet for these:
 - **Pinging** the ping target you set (1.1.1.1 by default) and any game servers you add.
 - **PresentMon**, downloaded from github.com, only when you click Download.
+- **PawnIO's installer**, downloaded from github.com, only when you click Install PawnIO.
+- **The update check**, which asks api.github.com for the latest release every 12 hours. It can be turned off in Settings → Updates.
 - **The network speed test**, which uses speed.cloudflare.com, only when you run it.
 - **Discord notifications**, sent only to a webhook URL you paste in.
 

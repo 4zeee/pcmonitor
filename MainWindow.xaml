@@ -119,8 +119,13 @@
         <Border x:Name="Banner" Grid.Row="2" Visibility="Collapsed" Margin="6,0,6,8" Padding="14,8"
                 CornerRadius="4" Background="{StaticResource BannerBg}" BorderBrush="{StaticResource Warn}" BorderThickness="3,0,0,0">
             <Grid>
-                <TextBlock x:Name="BannerText" Foreground="{StaticResource BannerFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,200,0" FontSize="12.5"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BannerText" Foreground="{StaticResource BannerFg}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" FontSize="12.5"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="PawnIoBtn" Content="Install PawnIO" Style="{StaticResource Primary}" Margin="0,0,6,0" Click="OnInstallPawnIo"/>
                     <Button x:Name="ElevateBtn" Content="Restart as admin" Style="{StaticResource Primary}" Click="OnElevate"/>
                     <Button x:Name="BannerClose" Style="{StaticResource Ghost}" Margin="6,0,0,0" Click="OnBannerClose" ToolTip="Hide (the sidebar still shows Limited)">
                         <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="11"/>
@@ -190,6 +195,7 @@
                     <StackPanel>
                         <TextBlock Text="GRAPHICS" Style="{StaticResource CardTitle}"/>
                         <TextBlock x:Name="GpuName" Text="GPU" Style="{StaticResource CardName}"/>
+                        <TextBlock x:Name="GpuNote" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Cursor="Hand"/>
                     </StackPanel>
                     <Grid Grid.Row="1" Margin="0,8">
                         <Grid.ColumnDefinitions>
@@ -573,6 +579,7 @@
                                           ToolTip="Start minimised to the tray at sign-in (uses Task Scheduler)"/>
                             <TextBlock x:Name="StartupStatus" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                             <Button x:Name="InstallBtn" Content="Install to Program Files" Click="OnInstall" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            <Button x:Name="ShortcutBtn" Content="Add desktop shortcut" Click="OnShortcut" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

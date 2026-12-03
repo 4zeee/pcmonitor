@@ -17,7 +17,7 @@ namespace PCMonitor;
 /// NVIDIA's management library (nvml.dll ships with the driver). Used for the one thing the sensor
 /// library doesn't give: why the GPU isn't boosting higher right now. Works without admin.
 /// </summary>
-public static class Nvml
+public static partial class Nvml
 {
     [DllImport("nvml.dll")] static extern int nvmlInit_v2();
     [DllImport("nvml.dll")] static extern int nvmlDeviceGetCount_v2(out uint count);
@@ -79,7 +79,7 @@ public static class Nvml
     /// <summary>The clock event reason bits for the first NVIDIA GPU, or null when there isn't one.</summary>
     public static ulong? Reasons()
     {
-        if (!Ready()) return null;
+        if (Asleep || !Ready()) return null;
         try
         {
             ulong r;
@@ -120,7 +120,7 @@ public static class Nvml
     /// <summary>Current and best-possible PCIe link. maxGen/maxWidth are for this GPU in this slot.</summary>
     public static (int gen, int width, int maxGen, int maxWidth, int gpuMaxGen)? Pcie()
     {
-        if (!Ready()) return null;
+        if (Asleep || !Ready()) return null;
         try
         {
             if (nvmlDeviceGetCurrPcieLinkGeneration(_dev, out uint g) != 0 || nvmlDeviceGetCurrPcieLinkWidth(_dev, out uint w) != 0) return null;
@@ -141,7 +141,7 @@ public static class Nvml
     /// <summary>BAR1 size vs VRAM: with Resizable BAR on, BAR1 covers (nearly) all of VRAM; off, it's 256 MB.</summary>
     public static (long bar1Mb, long vramMb)? Bar1()
     {
-        if (!Ready()) return null;
+        if (Asleep || !Ready()) return null;
         try
         {
             if (nvmlDeviceGetBAR1MemoryInfo(_dev, out var b) != 0 || nvmlDeviceGetMemoryInfo(_dev, out var m) != 0) return null;
@@ -223,7 +223,8 @@ public enum Limit { None, Idle, Power, Thermal, Hardware, Other }
 /// <summary>What is holding the CPU and GPU back at this moment.</summary>
 public readonly record struct Limits(Limit Gpu, Limit Cpu)
 {
-    public static Limits Read(Snapshot s) => Map(Nvml.Reasons(), s);
+    // An idle laptop GPU isn't asked (that would wake it); it is idle by definition.
+    public static Limits Read(Snapshot s) => Map(s.GpuIdle ? Nvml.Idle : Nvml.Reasons(), s);
 
     /// <summary>Pure mapping from NVML clock-event bits + readings to limits (unit-tested).</summary>
     public static Limits Map(ulong? reasons, Snapshot s)

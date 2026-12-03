@@ -17,6 +17,8 @@ public partial class App : Application
 
     static Mutex? _single;
     static EventWaitHandle? _activate;
+    /// <summary>A "show the window" request arrived before the window had loaded (started from the tray task by a shortcut).</summary>
+    public static bool ShowPending;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -60,6 +62,16 @@ public partial class App : Application
         }
         catch (UnauthorizedAccessException) { /* held by an elevated copy */ }
 
+        // Opened from a shortcut without admin, but the startup task runs this same exe as admin: start it through the task
+        // (no UAC prompt) and hand over to it, so the icon opens the app with every sensor.
+        if (owned && !AppPaths.IsElevated && wait == TimeSpan.Zero && Array.IndexOf(e.Args, "--tray") < 0 && AdminTaskForThisExe())
+        {
+            _single!.ReleaseMutex();
+            if (StartupTask.StartNow() && SignalRunning(TimeSpan.FromSeconds(10))) { Shutdown(); return; }
+            try { owned = _single.WaitOne(0); }
+            catch (AbandonedMutexException) { owned = true; }
+        }
+
         if (!owned)
         {
             // Already running (probably hidden in the tray): ask that copy to show its window.
@@ -79,11 +91,38 @@ public partial class App : Application
         var t = new Thread(() =>
         {
             while (listen.WaitOne())
-                Dispatcher.InvokeAsync(() => (MainWindow as MainWindow)?.ShowFromTray());
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (MainWindow is MainWindow { IsLoaded: true } w) w.ShowFromTray();
+                    else ShowPending = true;
+                });
         }) { IsBackground = true, Name = "activate-listener" };
         t.Start();
 
         base.OnStartup(e);
+    }
+
+    static bool AdminTaskForThisExe()
+    {
+        try
+        {
+            return StartupTask.Query() is { elevated: true } t
+                && string.Equals(System.IO.Path.GetFullPath(t.exe), System.IO.Path.GetFullPath(AppPaths.Exe), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.IOException) { return false; }
+    }
+
+    /// <summary>Waits for the running copy's activate event and signals it.</summary>
+    static bool SignalRunning(TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            try { using var ev = EventWaitHandle.OpenExisting(ActivateName); ev.Set(); return true; }
+            catch (WaitHandleCannotBeOpenedException) { Thread.Sleep(150); }
+            catch (UnauthorizedAccessException) { Thread.Sleep(150); }
+        }
+        return false;
     }
 
     [StructLayout(LayoutKind.Sequential)]

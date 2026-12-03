@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -34,6 +34,12 @@ public sealed class Snapshot
 {
     public string BoardName = "", CpuName = "", GpuName = "", SuperIoName = "";
     public bool SuperIoUnsupported;
+    /// <summary>The GPU values came from NVIDIA's own library because LibreHardwareMonitor didn't list the card.</summary>
+    public bool GpuFromNvml;
+    /// <summary>A laptop's NVIDIA GPU is idle, so its temperature, clocks and power aren't read; load and VRAM come from Windows.</summary>
+    public bool GpuIdle;
+    /// <summary>Set when Windows knows of an NVIDIA GPU that can't be read: a short line and the explanation.</summary>
+    public string GpuNoteTitle = "", GpuNoteDetail = "";
 
     public float? CpuTemp, CpuCcdTemp, CpuLoad, CpuClock, CpuPower;
     public float? GpuTemp, GpuHotspot, GpuMemTemp, GpuLoad, GpuClock, GpuMemClock, GpuPower;
@@ -297,9 +303,16 @@ public sealed class SensorService : IDisposable
             s.CcdTemps.Add(new NamedValue(x.Name.Replace(" (Tdie)", ""), Pos(x)));
     }
 
+    readonly GpuActivity _gpuActivity = new();
+
     Snapshot Read()
     {
-        foreach (var h in _pc.Hardware) UpdateAll(h);
+        _gpuActivity.Sample();
+        bool gpuIdle = _gpuActivity.Gated && _gpuActivity.Idle;
+        Nvml.Asleep = gpuIdle;
+        // Asking an idle laptop GPU for readings wakes it up: leave it alone until something uses it.
+        foreach (var h in _pc.Hardware)
+            if (!(gpuIdle && h.HardwareType == HardwareType.GpuNvidia)) UpdateAll(h);
 
         var s = new Snapshot();
         var hw = _pc.Hardware.ToList();
@@ -366,6 +379,38 @@ public sealed class SensorService : IDisposable
             float toMb = total switch { > 1e7f => 1f / (1024 * 1024), > 1000f => 1f, > 0f => 1024f, _ => 1f };
             s.VramUsed = used * toMb;
             s.VramTotal = total * toMb;
+        }
+
+        // No NVIDIA GPU from the library (seen on some laptops): read it from NVIDIA's driver directly, or explain why it's silent.
+        // Test hook PCMONITOR_TEST_GPU: "nvml" pretends the library missed the card, "off" also pretends NVML can't see it.
+        string? fake = Environment.GetEnvironmentVariable("PCMONITOR_TEST_GPU");
+        bool libraryHasNvidia = fake is not ("nvml" or "off") && gpus.Any(g => g.HardwareType == HardwareType.GpuNvidia);
+        if (gpuIdle && (libraryHasNvidia || _gpuActivity.Name != null))
+        {
+            // Idle laptop GPU: what Windows knows, nothing from the GPU itself.
+            s.GpuIdle = true;
+            if (!libraryHasNvidia) s.GpuName = _gpuActivity.Name!;
+            s.GpuTemp = s.GpuHotspot = s.GpuMemTemp = s.GpuClock = s.GpuMemClock = s.GpuPower = s.GpuFanRpm = s.GpuFanPct = null;
+            s.GpuLoad = _gpuActivity.Load ?? 0;
+            s.VramUsed = _gpuActivity.VramUsedMb ?? s.VramUsed;
+            s.VramTotal = _gpuActivity.VramTotalMb ?? s.VramTotal;
+        }
+        else if (!libraryHasNvidia)
+        {
+            if (fake == "off")
+            {
+                s.GpuName = gpus.FirstOrDefault(g => g.HardwareType != HardwareType.GpuNvidia)?.Name ?? "";
+                (s.GpuNoteTitle, s.GpuNoteDetail) = NvidiaPresence.Describe(NvidiaPresence.State.Off, "NVIDIA GeForce RTX 5050 Laptop GPU", 0);
+            }
+            else if (Nvml.ReadGpu() is { } n)
+            {
+                s.GpuFromNvml = true;
+                s.GpuName = n.Name;
+                s.GpuTemp = n.Temp; s.GpuLoad = n.Load; s.GpuClock = n.Clock; s.GpuMemClock = n.MemClock; s.GpuPower = n.Power;
+                s.GpuHotspot = null; s.GpuMemTemp = null; s.GpuFanRpm = null; s.GpuFanPct = n.FanPct;
+                s.VramUsed = n.VramUsedMb; s.VramTotal = n.VramTotalMb;
+            }
+            else (s.GpuNoteTitle, s.GpuNoteDetail) = NvidiaPresence.Note();
         }
 
         // Memory (+ DIMM temperatures when SPD access is available)

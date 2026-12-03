@@ -14,6 +14,8 @@ namespace PCMonitor;
 /// </summary>
 public static class SelfTest
 {
+    static bool Installer_IsApp(string rel) => AppPaths.IsAppFile(rel, false);
+
     static bool TryImport(System.Security.Cryptography.ECDsa ec, string b64)
     {
         try { ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(b64), out _); return true; } catch { return false; }
@@ -447,6 +449,61 @@ public static class SelfTest
             Check("Unreal Engine isn't a game", GameLibrary.NotAGame("Unreal Engine 5.4"));
             Check("Proton isn't a game", GameLibrary.NotAGame("Proton Experimental"));
             Check("a game is a game", !GameLibrary.NotAGame("Slay the Spire 2"));
+        });
+
+        Try("unreadable NVIDIA GPU", () =>
+        {
+            Check("driver name cleaned", NvidiaPresence.CleanName("@oem12.inf,%nvidia_dev.2d58%;NVIDIA GeForce RTX 5050 Laptop GPU") == "NVIDIA GeForce RTX 5050 Laptop GPU");
+            Check("plain name kept", NvidiaPresence.CleanName("NVIDIA GeForce RTX 5050 Laptop GPU") == "NVIDIA GeForce RTX 5050 Laptop GPU");
+            var off = NvidiaPresence.Describe(NvidiaPresence.State.Off, "NVIDIA GeForce RTX 5050 Laptop GPU", 0);
+            Check("switched-off GPU explained", off.title == "NVIDIA GeForce RTX 5050 Laptop GPU is switched off" && off.detail.Contains("Eco"));
+            Check("error code shown", NvidiaPresence.Describe(NvidiaPresence.State.Problem, "X", 43).detail.Contains("43"));
+            Check("no GPU, no message", NvidiaPresence.Describe(NvidiaPresence.State.None, "", 0).title == "");
+            Check("unnamed GPU still named", NvidiaPresence.Describe(NvidiaPresence.State.NoDriver, "", 28).title.StartsWith("The NVIDIA GPU"));
+            var n = Nvml.ReadGpu();
+            var note = NvidiaPresence.Note();
+            Check("Windows lists this PC's NVIDIA GPU", n == null || note.title.EndsWith("isn't responding"), note.title);
+            Check("NVML reads this PC's GPU", n == null || (n.Name.Contains("NVIDIA") && n.Temp > 0 && n.VramTotalMb > 0), n == null ? "no NVIDIA" : $"{n.Name} {n.Temp}C {n.Load}% {n.Clock}MHz {n.Power}W {n.VramUsedMb}/{n.VramTotalMb}MB fan {n.FanPct}");
+        });
+
+        Try("laptop GPU idle check", () =>
+        {
+            string nv = GpuActivity.LuidKey(0x13F66), igpu = GpuActivity.LuidKey(0x154A0);
+            Check("luid key matches counter names", nv == "luid_0x00000000_0x00013F66");
+            var engines = new[]
+            {
+                ($"pid_10_{nv.ToLower()}_phys_0_eng_0_engtype_3D", 30f), ($"pid_11_{nv.ToLower()}_phys_0_eng_0_engtype_3D", 25f),
+                ($"pid_10_{nv.ToLower()}_phys_0_eng_1_engtype_videodecode", 70f), ($"pid_12_{igpu.ToLower()}_phys_0_eng_0_engtype_3D", 90f),
+            };
+            Check("load is the busiest engine on the NVIDIA GPU", GpuActivity.BusiestEngine(engines, new[] { nv }) == 70f);
+            Check("engines of one type add up", GpuActivity.BusiestEngine(engines.Where(e => !e.Item1.Contains("videodecode")), new[] { nv }) == 55f);
+            Check("other GPUs' work doesn't count", GpuActivity.BusiestEngine(engines.Skip(3), new[] { nv }) == 0f);
+        });
+
+        Try("PawnIO installer check", () =>
+        {
+            Check("PawnIO's signer accepted", PawnIoSetup.IsPawnIoSigner("E=admin@namazso.eu, CN=namazso.eu, O=namazso, L=Debrecen, C=HU"));
+            Check("look-alike signer refused", !PawnIoSetup.IsPawnIoSigner("CN=namazso.eu.evil.com, O=namazso inc, C=US"));
+            Check("other signer refused", !PawnIoSetup.IsPawnIoSigner("CN=Intel Corporation, O=Intel Corporation"));
+            Check("PresentMon licence travels with the app", Installer_IsApp(@"tools\PresentMon-LICENSE.txt") && !Installer_IsApp(@"tools\notes.txt"));
+            string fake = Path.Combine(Path.GetTempPath(), "pcm-fake-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.WriteAllText(fake, "not signed");
+            try { Check("unsigned installer refused", !PawnIoSetup.IsTrusted(fake)); } finally { File.Delete(fake); }
+            // PCMONITOR_SELFTEST_PAWNIO=<path to a downloaded PawnIO_setup.exe> also checks the real installer passes.
+            if (Environment.GetEnvironmentVariable("PCMONITOR_SELFTEST_PAWNIO") is { Length: > 0 } real)
+                Check("real PawnIO installer accepted", PawnIoSetup.IsTrusted(real));
+        });
+
+        Try("shortcuts", () =>
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "pcm-lnk-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string link = Path.Combine(dir, "sub", "PC Monitor.lnk");
+                Check("shortcut written", AppLinks.Create(link, AppPaths.Exe) && new FileInfo(link).Length > 0);
+                Check("links named PC Monitor", Path.GetFileName(AppLinks.DesktopLink) == "PC Monitor.lnk" && Path.GetFileName(AppLinks.StartMenuLink) == "PC Monitor.lnk");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
         });
 
         Try("install copies only app files", () =>

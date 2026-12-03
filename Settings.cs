@@ -133,6 +133,8 @@ public sealed class AppSettings
     public bool FirstRunDone { get; set; }
     /// <summary>The "no admin rights" banner on Home was closed; the sidebar status still says Limited.</summary>
     public bool AdminBannerHidden { get; set; }
+    /// <summary>Desktop and Start menu shortcuts were made once after installing; deleting them later is respected.</summary>
+    public bool ShortcutsMade { get; set; }
     /// <summary>Ask GitHub for a newer signed release every 12 hours and download it in the background.</summary>
     public bool AutoUpdateCheck { get; set; } = true;
     public DateTime LastUpdateCheck { get; set; }

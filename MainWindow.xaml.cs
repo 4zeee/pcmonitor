@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         _ping.Updated += (ms, loss) => Dispatcher.InvokeAsync(() => { _pingMs = ms; _pingLoss = loss; UpdatePingText(); });
 
         StartupToggle.IsChecked = StartupTaskExists();
+        GpuNote.MouseLeftButtonUp += (_, _) => TabCheckup.IsChecked = true;
         UpdateStartupStatus();
         bool startInTray = Environment.GetCommandLineArgs().Contains("--tray");
         if (startInTray) { WindowState = WindowState.Minimized; ShowInTaskbar = false; }
@@ -131,7 +132,9 @@ public partial class MainWindow : Window
             _svc.Start();
             _procMon.Start();
             _ping.Start();
-            if (startInTray) Hide();
+            if (startInTray && !App.ShowPending) Hide();
+            else if (startInTray) ShowFromTray();
+            MakeShortcutsOnce();
             if (_cfg.Compact) SetCompact(true);
             var hc = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hc.Tick += (_, _) => { hc.Interval = TimeSpan.FromMinutes(30); if (TabCheckup.IsChecked != true) BuildCheckup(); };
@@ -299,6 +302,21 @@ public partial class MainWindow : Window
 
         // GPU
         GpuName.Text = s.GpuName;
+        if (s.GpuNoteTitle.Length > 0)
+        {
+            GpuNote.Text = s.GpuNoteTitle + " · details in Checkup";
+            GpuNote.ToolTip = s.GpuNoteDetail;
+            GpuNote.Foreground = Warm;
+            GpuNote.Visibility = Visibility.Visible;
+        }
+        else if (s.GpuIdle)
+        {
+            GpuNote.Text = "Idle · temperature and clocks show when a game or app uses it";
+            GpuNote.ToolTip = "Reading this laptop GPU's sensors would wake it up and use battery, so they pause while nothing is using it.";
+            GpuNote.Foreground = Res<Brush>("Sub");
+            GpuNote.Visibility = Visibility.Visible;
+        }
+        else GpuNote.Visibility = Visibility.Collapsed;
         Animate(GpuTempGauge, s.GpuTemp ?? 0);
         GpuTempGauge.Text = Deg(s.GpuTemp);
         GpuTempGauge.RampWarm = GpuWarm; GpuTempGauge.RampHot = GpuHot;
@@ -310,6 +328,7 @@ public partial class MainWindow : Window
         Optional(_gpuMem, s.GpuMemTemp, Fmt.Temp);
         _gpuFan.Text = s.GpuFanRpm is float rpm && rpm > 0
             ? $"{rpm:N0} RPM" + (s.GpuFanPct is float pct ? $" · {pct:0}%" : "")
+            : s.GpuFanRpm == null ? (s.GpuFanPct is float p2 ? $"{p2:0}%" : "--")
             : "Stopped (0 RPM)";
         GpuChart.Refresh();
 
@@ -822,13 +841,47 @@ public partial class MainWindow : Window
     {
         var parts = new List<string>();
         if (!_hasPawnIO)
-            parts.Add("PawnIO driver missing: no CPU temperature, clocks, power or fans.  winget install namazso.PawnIO");
+            parts.Add("The PawnIO driver isn't installed: no CPU temperature, clocks, power or fans.");
         if (!_isAdmin && !_cfg.AdminBannerHidden)
             parts.Add("Not running as admin: no CPU temperature, fans, per-core data, drive health or FPS.");
         Banner.Visibility = parts.Count > 0 && TabDash.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         BannerText.Text = string.Join("\n", parts);
         ElevateBtn.Visibility = _isAdmin ? Visibility.Collapsed : Visibility.Visible;
+        PawnIoBtn.Visibility = _hasPawnIO ? Visibility.Collapsed : Visibility.Visible;
         BannerClose.Visibility = _hasPawnIO ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void OnInstallPawnIo(object sender, RoutedEventArgs e) => InstallPawnIo();
+
+    bool _pawnIoInstalling;
+
+    /// <summary>Downloads PawnIO's signed installer and runs it; once the driver is there, offers a restart so the sensors pick it up.</summary>
+    async void InstallPawnIo()
+    {
+        if (_pawnIoInstalling) return;
+        _pawnIoInstalling = true;
+        PawnIoBtn.IsEnabled = false;
+        PawnIoBtn.Content = "Downloading…";
+        try
+        {
+            if (await PawnIoSetup.InstallAsync())
+            {
+                if (MessageBox.Show(this, "PawnIO is installed. Restart PC Monitor now to read CPU temperatures, clocks and power?", "PC Monitor", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--handover") { UseShellExecute = true, Verb = _isAdmin ? "runas" : "" });
+                    ExitApp();
+                }
+                else PawnIoBtn.Content = "Restart to use PawnIO";
+            }
+            else if (!PawnIoSetup.Installed) PawnIoBtn.Content = "Install PawnIO";
+        }
+        catch (Exception ex)
+        {
+            SensorService.LogError("pawnio install", ex);
+            PawnIoBtn.Content = "Install PawnIO";
+            MessageBox.Show(this, "PawnIO couldn't be installed: " + ex.Message + "\n\nYou can also get it from pawnio.eu.", "PC Monitor");
+        }
+        finally { PawnIoBtn.IsEnabled = true; _pawnIoInstalling = false; }
     }
 
     void OnBannerClose(object sender, RoutedEventArgs e) { _cfg.AdminBannerHidden = true; _cfg.Save(); UpdateBanner(); }
@@ -1046,6 +1099,26 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>After installing into Program Files, add desktop and Start menu shortcuts once.</summary>
+    void MakeShortcutsOnce()
+    {
+        if (_testMode || Offline || _cfg.ShortcutsMade || !AppPaths.IsProtectedInstall) return;
+        string exe = AppPaths.Exe;
+        _ = Task.Run(() =>
+        {
+            bool ok = AppLinks.CreateBoth(exe);
+            Dispatcher.InvokeAsync(() => { if (ok) { _cfg.ShortcutsMade = true; _cfg.Save(); } UpdateStartupStatus(); });
+        });
+    }
+
+    void OnShortcut(object sender, RoutedEventArgs e)
+    {
+        bool ok = AppLinks.CreateBoth(AppPaths.Exe);
+        if (ok) { _cfg.ShortcutsMade = true; _cfg.Save(); }
+        UpdateStartupStatus();
+        if (!ok) MessageBox.Show("Couldn't add the shortcut. The error log has the details.", "PC Monitor");
+    }
+
     void OnInstall(object sender, RoutedEventArgs e)
     {
         var task = StartupTask.Query();
@@ -1064,6 +1137,7 @@ public partial class MainWindow : Window
                 : "Running as a portable copy from " + AppPaths.BaseDir.TrimEnd('\\') + ".";
         StartupStatus.Foreground = unsafeTask ? Warm : Res<Brush>("Sub");
         InstallBtn.Visibility = AppPaths.IsProtectedInstall ? Visibility.Collapsed : Visibility.Visible;
+        ShortcutBtn.Visibility = AppPaths.IsProtectedInstall && !File.Exists(AppLinks.DesktopLink) ? Visibility.Visible : Visibility.Collapsed;
         if (unsafeTask && !_unsafeTaskNoticeShown) { _unsafeTaskNoticeShown = true; ShowUnsafeTaskNotice(); }
     }
     bool _unsafeTaskNoticeShown;
@@ -1337,7 +1411,7 @@ public partial class MainWindow : Window
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"admin={_isAdmin} pawnio={_hasPawnIO}");
         sb.AppendLine($"cpu={s.CpuName} temp={s.CpuTemp} load={s.CpuLoad} clock={s.CpuClock} power={s.CpuPower}");
-        sb.AppendLine($"gpu={s.GpuName} temp={s.GpuTemp} load={s.GpuLoad} vramUsedMB={s.VramUsed} vramTotalMB={s.VramTotal}");
+        sb.AppendLine($"gpu={s.GpuName} temp={s.GpuTemp} load={s.GpuLoad} vramUsedMB={s.VramUsed} vramTotalMB={s.VramTotal} fromNvml={s.GpuFromNvml} idle={s.GpuIdle} note={s.GpuNoteTitle}");
         sb.AppendLine($"ram used={s.RamUsed} avail={s.RamAvail} load={s.RamLoad}");
         sb.AppendLine($"superio={s.SuperIoName} unsupported={s.SuperIoUnsupported} fans={string.Join("; ", s.Fans.Select(f => $"{f.Name}={f.Value}"))}");
         sb.AppendLine($"cores={s.Cores.Count} ccds={string.Join("; ", s.CcdTemps.Select(c => $"{c.Name}={c.Value}"))}");

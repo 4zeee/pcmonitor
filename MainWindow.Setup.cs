@@ -37,7 +37,7 @@ public partial class MainWindow
             _isAdmin ? null : AppPaths.IsProtectedInstall ? () => OnElevate(this, new RoutedEventArgs()) : () => { TabSettings.IsChecked = true; StartupToggle.BringIntoView(); }),
         new("PawnIO driver", _hasPawnIO,
             "CPU temperature, clocks and power",
-            _hasPawnIO ? null : "Get PawnIO", _hasPawnIO ? null : () => Open("https://pawnio.eu/")),
+            _hasPawnIO ? null : "Install PawnIO", _hasPawnIO ? null : InstallPawnIo),
         new("PresentMon (for FPS)", pm,
             "FPS, lows, frame times, benchmarks",
             pm ? null : "Download PresentMon",

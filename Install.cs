@@ -80,7 +80,8 @@ public static class AppPaths
                     || parts[0].EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase));
         string top = parts[0].ToLowerInvariant();
         if (top == "tools")
-            return parts.Length == 2 && parts[1].StartsWith("PresentMon", StringComparison.OrdinalIgnoreCase) && parts[1].EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+            return parts.Length == 2 && parts[1].StartsWith("PresentMon", StringComparison.OrdinalIgnoreCase)
+                && (parts[1].EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || parts[1].EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
         return multiFile && top is "amd64" or "x86" or "x64" or "arm64" or "runtimes" && rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -124,6 +125,41 @@ public static class AppPaths
     }
 }
 
+/// <summary>Desktop and Start menu shortcuts.</summary>
+public static class AppLinks
+{
+    public static string DesktopLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "PC Monitor.lnk");
+    public static string StartMenuLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "PC Monitor.lnk");
+
+    /// <summary>Writes a .lnk to <paramref name="exe"/> through the Windows shell. False if it couldn't.</summary>
+    public static bool Create(string link, string exe)
+    {
+        try
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type == null) return false;
+            dynamic shell = Activator.CreateInstance(type)!;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+                dynamic sc = shell.CreateShortcut(link);
+                sc.TargetPath = exe;
+                sc.WorkingDirectory = Path.GetDirectoryName(exe);
+                sc.IconLocation = exe + ",0";
+                sc.Description = "CPU, GPU and memory temperatures, loads and fans";
+                sc.Save();
+                System.Runtime.InteropServices.Marshal.FinalReleaseComObject(sc);
+            }
+            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+            return File.Exists(link);
+        }
+        catch (Exception e) { SensorService.LogIgnored("AppLinks.Create", e); return false; }
+    }
+
+    /// <summary>Both shortcuts, pointing at this copy. True when both exist afterwards.</summary>
+    public static bool CreateBoth(string exe) => Create(DesktopLink, exe) & Create(StartMenuLink, exe);
+}
+
 /// <summary>The "Start with Windows" scheduled task.</summary>
 public static class StartupTask
 {
@@ -147,6 +183,19 @@ public static class StartupTask
             return (exe, elevated);
         }
         catch { return null; }
+    }
+
+    /// <summary>Starts the task now (works without admin for the user's own task). False if Task Scheduler refused.</summary>
+    public static bool StartNow()
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN {Name}")
+            { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            p.WaitForExit(5000);
+            return p.HasExited && p.ExitCode == 0;
+        }
+        catch { return false; }
     }
 
     /// <summary>PowerShell that registers (or removes) the task. Admin only for a Program Files install.</summary>
@@ -363,6 +412,71 @@ public static class PresentMonDownload
             return cert.Subject.Contains("O=Intel Corporation", StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
+    }
+}
+
+/// <summary>
+/// One-click PawnIO: downloads the official installer from PawnIO's own download link and only runs it if Windows accepts its
+/// code signature and the signer is namazso, PawnIO's developer. The installer itself then asks for admin and installs the driver.
+/// </summary>
+public static class PawnIoSetup
+{
+    public const string Url = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe";
+
+    public static bool Installed => Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO") != null;
+
+    /// <summary>A valid Authenticode signature (checked by Windows) whose certificate belongs to namazso.eu.</summary>
+    public static bool IsTrusted(string path)
+    {
+        try
+        {
+            if (!Signature.Verify(path)) return false;
+#pragma warning disable SYSLIB0057
+            var cert = X509Certificate.CreateFromSignedFile(path);
+#pragma warning restore SYSLIB0057
+            return IsPawnIoSigner(cert.Subject);
+        }
+        catch { return false; }
+    }
+
+    public static bool IsPawnIoSigner(string subject)
+    {
+        var parts = subject.Split(',').Select(p => p.Trim()).ToList();
+        return parts.Contains("CN=namazso.eu", StringComparer.OrdinalIgnoreCase) && parts.Contains("O=namazso", StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Downloads, checks the signature and runs the installer. True once the PawnIO driver is installed.</summary>
+    public static async Task<bool> InstallAsync(CancellationToken ct = default)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "PCMonitor-PawnIO-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "PawnIO_setup.exe");
+        try
+        {
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) })
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("PCMonitor");
+                using var resp = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, ct);
+                resp.EnsureSuccessStatusCode();
+                if (resp.Content.Headers.ContentLength > 50_000_000) throw new InvalidDataException("Unexpected download size.");
+                await using var fs = File.Create(file);
+                await resp.Content.CopyToAsync(fs, ct);
+            }
+            // Keep the file open, read-only for everyone else, from the check until the installer has started, so it can't be swapped in between.
+            using (var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (!IsTrusted(file)) throw new InvalidDataException("The download isn't signed by PawnIO's developer, so it wasn't run.");
+                var psi = new ProcessStartInfo(file) { UseShellExecute = true };
+                if (!AppPaths.IsElevated) psi.Verb = "runas";
+                using var p = Process.Start(psi)!;
+                await p.WaitForExitAsync(ct);
+            }
+            // The service can appear a moment after the installer closes.
+            for (int i = 0; i < 10 && !Installed; i++) await Task.Delay(500, ct);
+            return Installed;
+        }
+        catch (Win32Exception) { return false; } // UAC prompt cancelled
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 }
 
